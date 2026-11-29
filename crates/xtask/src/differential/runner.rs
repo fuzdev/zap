@@ -583,8 +583,7 @@ pub fn moved_resources(pairs: &[Pair]) -> Vec<(String, String)> {
     pairs
         .iter()
         .find(|pair| pair.command == "detect")
-        .map(|pair| detect_movers(&pair.oracle.captured.stdout))
-        .unwrap_or_default()
+        .map_or_default(|pair| detect_movers(&pair.oracle.captured.stdout))
 }
 
 /// Parse `detect`'s resource lines (`  <mark> <id>  <kind>  — <message>`, after the

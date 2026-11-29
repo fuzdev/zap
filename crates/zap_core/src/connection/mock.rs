@@ -139,10 +139,7 @@ impl MockConnection {
     /// Every query answered on this mock so far, in order.
     #[must_use]
     pub fn issued_queries(&self) -> Vec<Query> {
-        self.query_log
-            .lock()
-            .map(|log| log.clone())
-            .unwrap_or_default()
+        self.query_log.lock().map_or_default(|log| log.clone())
     }
 
     /// The recorded output for `cmd`, if any — logging the lookup (every dispatch path
@@ -169,9 +166,6 @@ impl MockConnection {
     /// that asserts over *what* a code path touched rather than one known command.
     #[must_use]
     pub fn issued_commands(&self) -> Vec<String> {
-        self.call_log
-            .lock()
-            .map(|log| log.clone())
-            .unwrap_or_default()
+        self.call_log.lock().map_or_default(|log| log.clone())
     }
 }

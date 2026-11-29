@@ -255,10 +255,7 @@ pub fn judge(before: &BTreeMap<String, String>, after: &BTreeMap<String, String>
             problems.push(format!("the write audit never listed {root}"));
         }
     }
-    let mut writes: Vec<&str> = after
-        .get("writes")
-        .map(|w| w.lines().collect())
-        .unwrap_or_default();
+    let mut writes: Vec<&str> = after.get("writes").map_or_default(|w| w.lines().collect());
     let canaries = writes.iter().filter(|w| **w == CANARY).count();
     if canaries == 1 {
         writes.retain(|w| *w != CANARY);

@@ -667,8 +667,7 @@ impl LockAddressing {
         env_get: impl Fn(&str) -> Option<String>,
     ) -> Vec<NameOnlyRef> {
         TrackedSource::of(resource)
-            .map(|source| source.address_refs())
-            .unwrap_or_default()
+            .map_or_default(|source| source.address_refs())
             .into_iter()
             .filter_map(|name| match self.secrecy(&name, &env_get) {
                 Secrecy::Secret(reason) if reason.by_shape() => Some(NameOnlyRef { name, reason }),
@@ -702,8 +701,7 @@ impl LockAddressing {
         env_get: &impl Fn(&str) -> Option<String>,
     ) -> Vec<String> {
         TrackedSource::of(resource)
-            .map(|source| source.address_refs())
-            .unwrap_or_default()
+            .map_or_default(|source| source.address_refs())
             .into_iter()
             .filter(|name| !self.secrecy(name, env_get).is_secret())
             .collect()

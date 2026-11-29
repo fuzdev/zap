@@ -11,9 +11,9 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 /// `tempfile::tempdir()`, under `<target>/zap-test-scratch` (made `0755`, its own mode
-/// pinned so the process umask can't open it). The target directory is found from the
-/// test binary's own path, `<target>/<profile>/deps/`, so a `CARGO_TARGET_DIR` elsewhere
-/// is followed and the source tree is never written. Panics when a directory above it
+/// pinned so the process umask can't open it). The build directory is found from the
+/// test binary's own path, `<build-dir>/<profile>/build/<pkg>/<hash>/out/`, so a build
+/// directory elsewhere is followed and the source tree is never written. Panics when a directory above it
 /// has its sticky bit set or is writable by every account: a target directory in one
 /// can't run these tests.
 pub fn tempdir() -> tempfile::TempDir {
@@ -24,21 +24,23 @@ fn base() -> &'static Path {
     static BASE: OnceLock<PathBuf> = OnceLock::new();
     BASE.get_or_init(|| {
         let exe = std::env::current_exe().unwrap();
-        let deps = exe
-            .parent()
-            .filter(|deps| deps.file_name() == Some("deps".as_ref()))
-            .unwrap_or_else(|| {
-                panic!(
-                    "{} is not in a `deps` directory, so no target directory to make \
-                     scratch in was found",
-                    exe.display()
-                )
-            });
-        let base = deps
-            .ancestors()
-            .nth(2)
-            .unwrap_or_else(|| panic!("{} has no target directory above it", deps.display()))
-            .join("zap-test-scratch");
+        // `<build-dir>/<profile>/build/<pkg>/<hash>/out/<exe>`
+        let mut up = exe.ancestors();
+        let out = up.nth(1);
+        let build = up.nth(2);
+        let base = match (out, build, up.nth(1)) {
+            (Some(out), Some(build), Some(build_dir))
+                if out.file_name() == Some("out".as_ref())
+                    && build.file_name() == Some("build".as_ref()) =>
+            {
+                build_dir.join("zap-test-scratch")
+            }
+            _ => panic!(
+                "{} is not in a `<profile>/build/<pkg>/<hash>/out` directory, so no build \
+                 directory to make scratch in was found",
+                exe.display()
+            ),
+        };
         std::fs::create_dir_all(&base).unwrap();
         std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o755)).unwrap();
         let base = base.canonicalize().unwrap();

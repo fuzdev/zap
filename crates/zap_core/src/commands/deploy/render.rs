@@ -511,7 +511,7 @@ fn render_run(
         DriftPreflight::Checks { resources, .. } => Row {
             status: "ok",
             id: "preflight".to_owned(),
-            took: run.preflight.map(took).unwrap_or_default(),
+            took: run.preflight.map_or_default(took),
             tag: String::new(),
             text: format!(
                 "{}, no drift",
@@ -543,8 +543,7 @@ fn render_run(
                 let summary = run
                     .step(step)
                     .and_then(|record| record.summary.as_ref())
-                    .map(render_summary)
-                    .unwrap_or_default();
+                    .map_or_default(render_summary);
                 ("ok", step, summary)
             }
             StepOutcome::Failed { step, error } => ("FAIL", step, error.clone()),
@@ -553,10 +552,7 @@ fn render_run(
         rows.push(Row {
             status,
             id: escape_line(step).into_owned(),
-            took: run
-                .step(step)
-                .map(|record| took(record.took))
-                .unwrap_or_default(),
+            took: run.step(step).map_or_default(|record| took(record.took)),
             tag: String::new(),
             text,
         });
@@ -707,7 +703,7 @@ fn render_verdict(out: &mut String, report: &DeployReport) {
             let _ = writeln!(
                 out,
                 "deploy FAILED{} on {host} after {} — {state}",
-                failed.map(|step| format!(" at {step}")).unwrap_or_default(),
+                failed.map_or_default(|step| format!(" at {step}")),
                 format_elapsed(run.total)
             );
         }

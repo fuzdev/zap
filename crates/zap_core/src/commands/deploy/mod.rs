@@ -613,8 +613,7 @@ async fn deploy_unmasked(
     let health_domain = deploy
         .health
         .as_ref()
-        .map(|health| resolved_label(&health.domain, &var))
-        .unwrap_or_default();
+        .map_or_default(|health| resolved_label(&health.domain, &var));
     // What the references the `deploy` block uses resolve to, as the plan records them.
     let references = deploy_references(&deploy, &var);
     let unbindable = unbindable_message(

@@ -252,11 +252,7 @@ async fn update_over(
         let id = resource.id.0.clone();
         match addressing.resolve_entry(resource, home).await {
             Ok(entry) => {
-                let new_pin = entry
-                    .pin()
-                    .map(ContentHash::as_str)
-                    .unwrap_or_default()
-                    .to_owned();
+                let new_pin = entry.pin().map_or_default(ContentHash::as_str).to_owned();
                 let old_pin = lock
                     .entries
                     .get(&resource.id)

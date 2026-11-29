@@ -1612,11 +1612,11 @@ mod tests {
 
             let events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
             let handler = crate::event::mask_handler(
-                masker.clone(),
+                masker,
                 crate::event::EventHandler::Capture(std::sync::Arc::clone(&events)),
             );
             handler.emit(&Event::ChangeFailed {
-                resource_id: id.clone(),
+                resource_id: id,
                 error: "auth rejected tok-12345678".to_owned(),
                 code: ErrorCode::ExecutionFailed,
             });

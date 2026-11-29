@@ -551,8 +551,7 @@ pub fn host_label(target: &Target, var: impl Fn(&str) -> ReportVar) -> Option<St
     }
     let host = target
         .host()
-        .map(|host| resolve_refs(host, &var, &mut false))
-        .unwrap_or_default();
+        .map_or_default(|host| resolve_refs(host, &var, &mut false));
     (!host.is_empty()).then_some(host)
 }
 
@@ -617,8 +616,7 @@ mod tests {
                 ReportVar::Value(
                     env.iter()
                         .find(|(k, _)| k == name)
-                        .map(|(_, v)| v.clone())
-                        .unwrap_or_default(),
+                        .map_or_default(|(_, v)| v.clone()),
                 )
             }
         }

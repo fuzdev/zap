@@ -111,13 +111,12 @@ pub fn run(
     // readers a short grace period after exit, then take what they have.
     let grace = Instant::now() + Duration::from_secs(2);
     let collect = |sink: Option<Sink>| {
-        sink.map(|sink| {
+        sink.map_or_default(|sink| {
             while !sink.done() && Instant::now() < grace {
                 thread::sleep(Duration::from_millis(10));
             }
             sink.take()
         })
-        .unwrap_or_default()
     };
     Ok(Captured {
         code: status.code(),
@@ -142,8 +141,7 @@ impl Sink {
         let bytes = self
             .buffer
             .lock()
-            .map(|mut guard| std::mem::take(&mut *guard))
-            .unwrap_or_default();
+            .map_or_default(|mut guard| std::mem::take(&mut *guard));
         String::from_utf8_lossy(&bytes).into_owned()
     }
 }

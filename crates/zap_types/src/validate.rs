@@ -1895,7 +1895,7 @@ mod tests {
                 crate::fetch_url::fetch_url_problem("-o", FetchSide::Operator),
             ),
         ] {
-            let found = string_finding(resource.clone(), pointer, value.clone());
+            let found = string_finding(resource, pointer, value.clone());
             let field = pointer[1..].replace('/', ".");
             match expected {
                 None => assert_eq!(found, None, "{pointer} = {value}"),
@@ -2107,7 +2107,7 @@ mod tests {
             ),
             (apt(), "/source", text(""), Some(super::BLANK)),
         ] {
-            let found = string_finding(resource.clone(), pointer, value.clone());
+            let found = string_finding(resource, pointer, value.clone());
             match expected {
                 None => assert_eq!(found, None, "{pointer} = {value}"),
                 Some(problem) => assert_eq!(
@@ -2582,7 +2582,7 @@ mod tests {
             ),
         ] {
             assert_eq!(
-                super::unmatched_template_vars(&[template(body, vars.clone())]),
+                super::unmatched_template_vars(&[template(body, vars)]),
                 Vec::<String>::new(),
                 "{body}"
             );

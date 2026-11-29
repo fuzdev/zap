@@ -394,8 +394,7 @@ async fn apply_unmasked(
     let lock = resolved_lock.as_ref().map(|r| &r.lock);
     let auto_locked: Vec<String> = resolved_lock
         .as_ref()
-        .map(|r| r.newly_resolved.iter().map(|id| id.0.clone()).collect())
-        .unwrap_or_default();
+        .map_or_default(|r| r.newly_resolved.iter().map(|id| id.0.clone()).collect());
 
     // The review a wetrun binds to by default: the last run on this host, read *before*
     // this pass replaces it. Looked up the way `status` looks it up (the machine's host
@@ -868,8 +867,7 @@ fn render_outcomes(out: &mut String, report: &ApplyReport) {
             .run
             .as_ref()
             .and_then(|run| run.change(resource))
-            .map(|record| format_elapsed(record.took))
-            .unwrap_or_default()
+            .map_or_default(|record| format_elapsed(record.took))
     };
     let rows: Vec<Row> = report
         .outcomes

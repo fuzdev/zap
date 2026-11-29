@@ -1952,8 +1952,7 @@ fn var(env: &[(&str, &str)]) -> impl Fn(&str) -> zap_types::last_run::ReportVar 
             ReportVar::Value(
                 env.iter()
                     .find(|(known, _)| known == name)
-                    .map(|(_, value)| value.clone())
-                    .unwrap_or_default(),
+                    .map_or_default(|(_, value)| value.clone()),
             )
         }
     }

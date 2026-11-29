@@ -98,9 +98,8 @@ pub(super) fn test_shells(
         dirs.extend(rest);
         std::env::join_paths(dirs).ok()
     };
-    let system = std::env::var_os("PATH")
-        .map(|path| std::env::split_paths(&path).collect())
-        .unwrap_or_default();
+    let system =
+        std::env::var_os("PATH").map_or_default(|path| std::env::split_paths(&path).collect());
     let mut shells = vec![("sh", "sh".into(), lead(system))];
     if let Some(applets) = busybox_applets(dir, extra) {
         shells.push(("busybox", applets.join("sh"), lead(vec![applets])));

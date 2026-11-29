@@ -134,7 +134,7 @@ fn declared<T: serde::de::DeserializeOwned>(mut json: serde_json::Value) -> T {
     for pointer in &pointers {
         let leaf = json.pointer_mut(pointer).unwrap();
         let text = leaf.as_str().unwrap().replace(STRAYS, "");
-        let reference = Text::from_inert(text.clone()).unwrap();
+        let reference = Text::from_inert(text).unwrap();
         *leaf = serde_json::Value::String(reference.literals().collect());
         typed.push(serde_json::json!(reference));
     }

@@ -954,7 +954,7 @@ fn the_snapshot_reads_one_regular_file_and_nothing_else_under_both_shells() {
                 mode: 0o4750,
                 uid,
                 gid,
-                bytes: content.clone(),
+                bytes: content,
             }),
             "{label}"
         );

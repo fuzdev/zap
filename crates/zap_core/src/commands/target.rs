@@ -284,17 +284,12 @@ pub(super) async fn eval_untargeted(
 /// starting with `-` or holding a reference delimiter, the host to one holding `@`, `[`
 /// or `]`, or the user to one holding `:`.
 pub(super) fn build_ssh(target: &Target, bootstrap: bool) -> Result<SshConnection> {
-    let host = target
-        .host()
-        .map(|host| resolve_env_vars(host))
-        .unwrap_or_default();
+    let host = target.host().map_or_default(|host| resolve_env_vars(host));
     if host.is_empty() {
         return Err(Error::Config(no_host_message(target)));
     }
     let declared_user = connecting_user(target, bootstrap)?;
-    let user = declared_user
-        .map(|user| resolve_env_vars(user))
-        .unwrap_or_default();
+    let user = declared_user.map_or_default(|user| resolve_env_vars(user));
     if let Some(declared) = declared_user
         && user.is_empty()
     {
