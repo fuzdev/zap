@@ -76,7 +76,8 @@ pub enum PackageJsonField {
     /// Its keys: whether it holds more than `"type"` and `"sideEffects"`, read on the
     /// walk up for the project root.
     Keys,
-    /// `"name"`: a self-reference's.
+    /// `"name"`: a self-reference's, and the project root's, which the entry
+    /// reads.
     Name,
     /// `"type"`: the nearest above a `.js` module.
     Type,
