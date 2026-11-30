@@ -104,7 +104,7 @@
  * renders is in the subset.
  *
  * Recipes are imported at config eval time inside zap's sandboxed config eval
- * (`fgro eval`), which has no network, no writes, and no environment, and where the
+ * (`gro eval`), which has no network, no writes, and no environment, and where the
  * clock and randomness throw.
  * This module is therefore a **pure function**: it only assembles a string from
  * its arguments. The output is deterministic for given inputs (stable ordering,

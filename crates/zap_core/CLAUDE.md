@@ -2,7 +2,7 @@
 
 > The IO convergence engine over the pure `zap_types` plan.
 
-Everything with ambient authority lives here: config eval (a pinned `fgro eval`
+Everything with ambient authority lives here: config eval (a pinned `gro eval`
 via the shared `fuz_eval` crate), detection, the planner's IO half,
 execution over a `Connection`, secrets, the lock, the last-run report, content
 resolution, and event emission. The pure plan fact comes from `zap_types`; this
@@ -39,8 +39,8 @@ A map; each module's `//!` doc and its items' rustdoc are the detail.
 - `config` (`config/`) — `eval` (`eval_config`: the raw `fuz_eval` call with
   `DRIVER_JS` read from `builder_fgro.js`, `map_eval_error` onto Zap's `Error`, the
   `ZapConfig` parse), `eval_cache` (`eval_cached`, the L0 eval cache every command
-  core goes through: a manifest from fgro's module graph, re-validated on lookup),
-  and `fgro` (the `--fgro` / `ZAP_FGRO` setting, the lock's toolchain pin, the pin
+  core goes through: a manifest from gro's module graph, re-validated on lookup),
+  and `gro` (the `--gro` / `ZAP_GRO` setting, the lock's toolchain pin, the pin
   cache). `builder.js` and the driver's roles: `DRIVER_JS`'s rustdoc.
 - `connection` (`connection/`) — the `Connection` enum (`Local` / `Ssh` / `Mock`):
   command runs, the native-first local file ops (`local_put.rs`: writes, directory
@@ -110,8 +110,8 @@ bin's progress sink, and keeps no run log under `~/.zap`.
   decides the code of a run whose report couldn't be written.
 - **The engine reads no configuration-bearing env var.** Everything
   environment-dependent is a config-declared reference; its own reads (`HOME`,
-  `PATH`, `ZAP_HOME`, `ZAP_EVAL_CACHE*`) feed no plan. `ZAP_FGRO` is read
-  through `config::fgro::fgro_setting` (tests aside), which the bin calls, and
+  `PATH`, `ZAP_HOME`, `ZAP_EVAL_CACHE*`) feed no plan. `ZAP_GRO` is read
+  through `config::gro::gro_setting` (tests aside), which the bin calls, and
   passed to the cores as a parameter. `ZAP_MINISIGN` is read by the bin and
   recorded once for the process (`resolver::set_minisign_setting`), which the
   signature check reads.
@@ -122,10 +122,10 @@ The suite is **hermetic — no external/remote network dependency**. Command exe
 mocks through `MockConnection`; fetch tests serve bytes from a one-shot
 `std::net::TcpListener` on loopback. Tests that need `busybox`, `git`, `setfacl`,
 or `getfacl` skip without it, and tests that evaluate a config skip without
-`ZAP_FGRO` (an `fgro` build, passed to the cores as their `fgro` parameter;
+`ZAP_GRO` (a gro, passed to the cores as their `gro` parameter;
 `scratch_tempdir` and `scratch_write_config` give a config its project and its
 lock's toolchain pin); `tests/required_programs.rs` fails when one is missing
-unless `ZAP_TEST_ALLOW_NO_FGRO=1` / `ZAP_TEST_ALLOW_NO_BUSYBOX=1` /
+unless `ZAP_TEST_ALLOW_NO_GRO=1` / `ZAP_TEST_ALLOW_NO_BUSYBOX=1` /
 `ZAP_TEST_ALLOW_NO_GIT=1` / `ZAP_TEST_ALLOW_NO_SETFACL=1` /
 `ZAP_TEST_ALLOW_NO_GETFACL=1` is set. Real targets are the VM procedure in
 `docs/testing.md` and `cargo xtask differential` (`docs/differential.md`). A

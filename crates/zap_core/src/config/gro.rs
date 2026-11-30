@@ -1,7 +1,7 @@
-//! Which `fgro` evaluates a config, and the blake3 it must hash to.
+//! Which `gro` evaluates a config, and the blake3 it must hash to.
 //!
-//! **The binary** is the operator's setting: `--fgro <path>` on the command line, else
-//! `ZAP_FGRO` in the environment ([`fgro_setting`]). Either must be an absolute path;
+//! **The binary** is the operator's setting: `--gro <path>` on the command line, else
+//! `ZAP_GRO` in the environment ([`gro_setting`]). Either must be an absolute path;
 //! nothing is looked up on `PATH`, so the binary that runs is the one named. `sudo`
 //! resets the environment, so under `sudo` only the flag reaches zap.
 //!
@@ -9,12 +9,12 @@
 //! binary `zap lock` evaluated with ([`locked_pin`]), and every other command evaluates
 //! only through a binary that hashes to it. A lock with no pin refuses the eval
 //! ([`Error::ToolchainUnpinned`]); a binary that doesn't hash to it is
-//! [`Error::FgroPinMismatch`]. `zap lock` computes the pin ([`current_pin`]) and
+//! [`Error::GroPinMismatch`]. `zap lock` computes the pin ([`current_pin`]) and
 //! records it.
 //!
 //! **The pin cache.** Hashing the binary on every eval reads all of it, so
 //! `fuz_eval` keeps a stat-keyed hash cache in a directory of its caller's choosing:
-//! here `~/.zap/cache/fgro_pins/` ([`pin_cache_dir`]). `fuz_eval` requires it to be
+//! here `~/.zap/cache/gro_pins/` ([`pin_cache_dir`]). `fuz_eval` requires it to be
 //! the effective uid's own, which `~/.zap` already is by its own rule
 //! (`crate::home::claim_state_dirs`): under `sudo` zap's home is root's (`sudo` sets
 //! `HOME`), and a user's `~/.zap` reached as root is refused before any eval, so the
@@ -32,29 +32,29 @@ use crate::error::{Error, Result};
 use crate::home::ensure_state_dir;
 use crate::lock::{lock_path_for, read_zap_lock};
 
-/// The environment variable that names the `fgro` binary when `--fgro` doesn't.
-pub const FGRO_VAR: &str = "ZAP_FGRO";
+/// The environment variable that names gro when `--gro` doesn't.
+pub const GRO_VAR: &str = "ZAP_GRO";
 
-/// The flag that names the `fgro` binary, over [`FGRO_VAR`].
-pub const FGRO_FLAG: &str = "--fgro";
+/// The flag that names gro, over [`GRO_VAR`].
+pub const GRO_FLAG: &str = "--gro";
 
 /// The pin cache's directory under `~/.zap/cache/`. A config slug always ends in
 /// `-<8 hex>`, so none is this name.
-pub const PIN_CACHE_DIR: &str = "fgro_pins";
+pub const PIN_CACHE_DIR: &str = "gro_pins";
 
-/// The `fgro` binary the operator named: `flag` (`--fgro`) when given, else
-/// `ZAP_FGRO`. `None` when neither names one, which an eval refuses
-/// ([`Error::FgroUnset`]); a command that evaluates nothing never asks.
+/// `gro` the operator named: `flag` (`--gro`) when given, else
+/// `ZAP_GRO`. `None` when neither names one, which an eval refuses
+/// ([`Error::GroUnset`]); a command that evaluates nothing never asks.
 ///
 /// # Errors
-/// [`Error::FgroNotAbsolute`] when the one that decides is empty or relative: a
+/// [`Error::GroNotAbsolute`] when the one that decides is empty or relative: a
 /// relative path would be resolved against wherever zap happens to run, which is
 /// not a statement of which binary to trust.
-pub fn fgro_setting(flag: Option<&str>) -> Result<Option<PathBuf>> {
+pub fn gro_setting(flag: Option<&str>) -> Result<Option<PathBuf>> {
     if let Some(flag) = flag {
-        return absolute(FGRO_FLAG, flag.into()).map(Some);
+        return absolute(GRO_FLAG, flag.into()).map(Some);
     }
-    std::env::var_os(FGRO_VAR).map_or(Ok(None), |value| absolute(FGRO_VAR, value.into()).map(Some))
+    std::env::var_os(GRO_VAR).map_or(Ok(None), |value| absolute(GRO_VAR, value.into()).map(Some))
 }
 
 /// `path`, when it is absolute.
@@ -62,16 +62,16 @@ fn absolute(from: &'static str, path: PathBuf) -> Result<PathBuf> {
     if path.is_absolute() {
         Ok(path)
     } else {
-        Err(Error::FgroNotAbsolute { from })
+        Err(Error::GroNotAbsolute { from })
     }
 }
 
-/// The `fgro` an eval runs: the operator's setting, or [`Error::FgroUnset`].
+/// The `gro` an eval runs: the operator's setting, or [`Error::GroUnset`].
 ///
 /// # Errors
-/// [`Error::FgroUnset`] when `fgro` is `None`.
-pub fn require_fgro(fgro: Option<&Path>) -> Result<&Path> {
-    fgro.ok_or(Error::FgroUnset)
+/// [`Error::GroUnset`] when `gro` is `None`.
+pub fn require_gro(gro: Option<&Path>) -> Result<&Path> {
+    gro.ok_or(Error::GroUnset)
 }
 
 /// The toolchain pin `config_path`'s lock records.
@@ -87,8 +87,13 @@ pub fn locked_pin(config_path: &Path) -> Result<ContentHash> {
     let path = lock_path_for(config_path);
     read_zap_lock(&path)
         .map_err(|error| match error {
-            Error::LockParse { path, source } => Error::LockParse {
+            Error::LockParse {
                 path,
+                source,
+                version,
+            } => Error::LockParse {
+                path,
+                version,
                 source: <serde_json::Error as serde::de::Error>::custom(format!(
                     "not a lock zap reads ({:?} error at line {} column {})",
                     source.classify(),
@@ -99,34 +104,34 @@ pub fn locked_pin(config_path: &Path) -> Result<ContentHash> {
             other => other,
         })?
         .and_then(|lock| lock.toolchain)
-        .map(|toolchain| toolchain.fgro_blake3)
+        .map(|toolchain| toolchain.gro_blake3)
         .ok_or_else(|| Error::ToolchainUnpinned {
             lock: path.display().to_string(),
         })
 }
 
-/// The blake3 of the `fgro` binary at `fgro`, as `fuz_eval` checks a pin — the pin
+/// The blake3 of gro at `gro`, as `fuz_eval` checks a pin — the pin
 /// `zap lock` records, and what `zap lock --check` compares the lock's to. Through the
 /// pin cache when there is one.
 ///
 /// # Errors
 /// The binary can't be opened, isn't one `fuz_eval` will run, or the cache directory
 /// breaks its rule — mapped as an eval's would be.
-pub async fn current_pin(fgro: &Path, pin_cache: Option<&Path>) -> Result<ContentHash> {
-    let (fgro, pin_cache) = (fgro.to_path_buf(), pin_cache.map(Path::to_path_buf));
+pub async fn current_pin(gro: &Path, pin_cache: Option<&Path>) -> Result<ContentHash> {
+    let (gro, pin_cache) = (gro.to_path_buf(), pin_cache.map(Path::to_path_buf));
     let hash =
-        tokio::task::spawn_blocking(move || fuz_eval::fgro_blake3(&fgro, pin_cache.as_deref()))
+        tokio::task::spawn_blocking(move || fuz_eval::gro_blake3(&gro, pin_cache.as_deref()))
             .await
             .map_err(|error| Error::ConfigIo(std::io::Error::other(error)))?
             .map_err(map_eval_error)?;
     ContentHash::new(hash).map_err(|error| {
         Error::ConfigIo(std::io::Error::other(format!(
-            "fgro's blake3 is not 64 lowercase hex: {error}"
+            "gro's blake3 is not 64 lowercase hex: {error}"
         )))
     })
 }
 
-/// `~/.zap/cache/fgro_pins/`, the pin cache `fuz_eval` keys the binary's hash in.
+/// `~/.zap/cache/gro_pins/`, the pin cache `fuz_eval` keys the binary's hash in.
 ///
 /// Made zap's own like every directory of the home. `None` with no home, or when the
 /// directory can't be made: the cache is advisory, and without it the binary is hashed
@@ -146,24 +151,24 @@ mod tests {
 
     #[test]
     fn a_relative_or_empty_flag_is_refused() {
-        for flag in ["fgro", "./fgro", ""] {
+        for flag in ["gro", "./gro", ""] {
             assert!(
                 matches!(
-                    fgro_setting(Some(flag)),
-                    Err(Error::FgroNotAbsolute { from: FGRO_FLAG })
+                    gro_setting(Some(flag)),
+                    Err(Error::GroNotAbsolute { from: GRO_FLAG })
                 ),
                 "{flag:?}"
             );
         }
         assert_eq!(
-            fgro_setting(Some("/opt/fgro")).unwrap(),
-            Some(PathBuf::from("/opt/fgro"))
+            gro_setting(Some("/opt/gro")).unwrap(),
+            Some(PathBuf::from("/opt/gro"))
         );
     }
 
     #[test]
-    fn an_eval_with_no_fgro_is_refused() {
-        assert!(matches!(require_fgro(None), Err(Error::FgroUnset)));
+    fn an_eval_with_no_gro_is_refused() {
+        assert!(matches!(require_gro(None), Err(Error::GroUnset)));
     }
 
     /// No lock, and a lock with no toolchain (a version 1 lock), both refuse naming the
@@ -186,7 +191,7 @@ mod tests {
         std::fs::write(
             &lock,
             format!(
-                r#"{{"version": {LOCK_VERSION}, "toolchain": {{"fgro_blake3": "{pin}"}}, "entries": {{}}}}"#
+                r#"{{"version": {LOCK_VERSION}, "toolchain": {{"gro_blake3": "{pin}"}}, "entries": {{}}}}"#
             ),
         )
         .unwrap();
@@ -209,5 +214,35 @@ mod tests {
         let rendered = error.render();
         assert!(!rendered.contains("hunter2"), "{rendered}");
         assert!(rendered.contains("line 1 column"), "{rendered}");
+    }
+
+    /// A pre-v4 lock that pins a toolchain (`fgro_blake3`) is refused by position
+    /// and keeps its version through the re-mapping, so every command that reads
+    /// the pin before it evaluates says to rebuild it with `zap lock`.
+    #[test]
+    fn an_older_pinned_lock_is_refused_with_the_rebuild_hint() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("zap.ts");
+        let pin = "a".repeat(64);
+        std::fs::write(
+            dir.path().join("zap.lock"),
+            format!(
+                r#"{{"version": 3, "toolchain": {{"fgro_blake3": "{pin}"}}, "entries": {{}}}}"#
+            ),
+        )
+        .unwrap();
+        let error = locked_pin(&config).unwrap_err();
+        assert!(
+            matches!(
+                error,
+                Error::LockParse {
+                    version: Some(3),
+                    ..
+                }
+            ),
+            "{error:?}"
+        );
+        let hint = error.hint().unwrap();
+        assert!(hint.contains("Run `zap lock` to rebuild it"), "{hint}");
     }
 }

@@ -93,7 +93,7 @@ use target::{
     masked_label_refs, masking_errors, resolve_machine, unidentified_host_message,
 };
 #[cfg(test)]
-use test_support::{refused_target, scratch_tempdir, scratch_write_config, test_fgro};
+use test_support::{refused_target, scratch_tempdir, scratch_write_config, test_gro};
 
 /// A plan's content address, or why it has none.
 ///
@@ -146,8 +146,8 @@ impl PlanAddress {
 /// [`Error::ConfigEval`]: crate::error::Error::ConfigEval
 /// [`Error::ConfigParse`]: crate::error::Error::ConfigParse
 /// [`Error::Config`]: crate::error::Error::Config
-pub async fn run_config_validate(config_path: &Path, fgro: Option<&Path>) -> Result<usize> {
-    run_config_validate_in(zap_home_default()?.as_deref(), fgro, config_path).await
+pub async fn run_config_validate(config_path: &Path, gro: Option<&Path>) -> Result<usize> {
+    run_config_validate_in(zap_home_default()?.as_deref(), gro, config_path).await
 }
 
 /// `run_config_validate` with the `~/.zap` root injected — the L0 eval cache's root
@@ -157,12 +157,12 @@ pub async fn run_config_validate(config_path: &Path, fgro: Option<&Path>) -> Res
 /// Same as [`run_config_validate`].
 pub async fn run_config_validate_in(
     zap_home: Option<&Path>,
-    fgro: Option<&Path>,
+    gro: Option<&Path>,
     config_path: &Path,
 ) -> Result<usize> {
     // The whole command *is* the shared gates — `eval_untargeted` runs exactly the pair
     // every other core runs, so this can't check less (or more) than they do.
-    let (config, _) = eval_untargeted(zap_home, fgro, config_path, PinFrom::Lock).await?;
+    let (config, _) = eval_untargeted(zap_home, gro, config_path, PinFrom::Lock).await?;
     Ok(config.resources.len())
 }
 

@@ -7,7 +7,7 @@
  * Alpine side needs `alpine_certbot_renew_cron`), but nothing reloads nginx after a
  * renewal: `debian_certbot_reload_nginx_hook` is the deploy hook that does.
  *
- * Pure functions evaluated in zap's sandboxed config eval (`fgro eval`).
+ * Pure functions evaluated in zap's sandboxed config eval (`gro eval`).
  *
  * @module
  */

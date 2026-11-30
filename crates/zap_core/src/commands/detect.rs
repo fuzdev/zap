@@ -145,13 +145,13 @@ pub fn render_detect(report: &DetectReport) -> String {
 /// detection failures (including SSH connectivity for a remote target).
 pub async fn run_detect(
     config_path: &Path,
-    fgro: Option<&Path>,
+    gro: Option<&Path>,
     no_cache: bool,
     bootstrap: bool,
 ) -> Result<DetectReport> {
     run_detect_in(
         zap_home_default()?.as_deref(),
-        fgro,
+        gro,
         config_path,
         no_cache,
         bootstrap,
@@ -169,7 +169,7 @@ pub async fn run_detect(
 /// Same as [`run_detect`].
 pub async fn run_detect_in(
     zap_home: Option<&Path>,
-    fgro: Option<&Path>,
+    gro: Option<&Path>,
     config_path: &Path,
     no_cache: bool,
     bootstrap: bool,
@@ -178,7 +178,7 @@ pub async fn run_detect_in(
     // detection string that carries a seam-resolved value (the path or identifier the
     // probe failed on), and `detect` renders it.
     let (config, conn, masker) =
-        eval_target(config_path, zap_home, fgro, no_cache, bootstrap).await?;
+        eval_target(config_path, zap_home, gro, no_cache, bootstrap).await?;
     let ctx = PassContext {
         zap_home,
         config_path,

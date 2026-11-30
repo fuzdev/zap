@@ -7,7 +7,7 @@
 //! (directory / file / link) and a command-step kind (script) together.
 //!
 //! The `MockConnection` tests pin the command-step runner's ordering guarantees
-//! (stop-on-first-failure, verify-aborts-the-plan) deterministically. A fgro-gated
+//! (stop-on-first-failure, verify-aborts-the-plan) deterministically. A gro-gated
 //! e2e proves the full `run_apply_in` wiring (eval → detect → diff → execute).
 
 #![expect(
@@ -21,7 +21,7 @@ mod scratch;
 
 use std::collections::BTreeMap;
 
-use common::{fgro, fgro_available, local_machine};
+use common::{gro, gro_available, local_machine};
 use zap_core::connection::{CommandOutput, Connection, MockConnection};
 use zap_core::event::EventHandler;
 use zap_core::resource::{Markers, detect_all, execute_plan};
@@ -492,15 +492,15 @@ fn last_command(home: &std::path::Path, config_path: &std::path::Path) -> RunCom
 
 /// A wetrun's time covers what it ran once bound to its review: each change, and the
 /// re-detect after them, whose check here takes as long as it says. A change's own time
-/// is its run. Gated on `ZAP_FGRO` (config eval).
+/// is its run. Gated on `ZAP_GRO` (config eval).
 #[tokio::test]
 async fn a_wetruns_time_covers_its_changes_and_the_re_detect() {
     use std::time::Duration;
 
     use zap_core::commands::apply::{ApplyOptions, run_apply_in};
 
-    if !fgro_available() {
-        eprintln!("skipping a_wetruns_time_covers_its_changes_and_the_re_detect: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping a_wetruns_time_covers_its_changes_and_the_re_detect: ZAP_GRO not set");
         return;
     }
     let proj = scratch::tempdir().unwrap();
@@ -524,11 +524,11 @@ export default (zap) => {{
         wetrun,
         ..ApplyOptions::default()
     };
-    let dry = run_apply_in(Some(home.path()), fgro(), &config_path, options(false))
+    let dry = run_apply_in(Some(home.path()), gro(), &config_path, options(false))
         .await
         .unwrap();
     assert_eq!(dry.run, None);
-    let wet = run_apply_in(Some(home.path()), fgro(), &config_path, options(true))
+    let wet = run_apply_in(Some(home.path()), gro(), &config_path, options(true))
         .await
         .unwrap();
     assert_eq!(
@@ -549,13 +549,13 @@ export default (zap) => {{
 }
 
 /// Full wiring through `run_apply_in`: dry-run shows a create, wetrun applies it, and
-/// a second dry-run is converged (empty). Gated on `ZAP_FGRO` (config eval).
+/// a second dry-run is converged (empty). Gated on `ZAP_GRO` (config eval).
 #[tokio::test]
 async fn run_apply_in_local_end_to_end() {
     use zap_core::commands::apply::{ApplyOptions, run_apply_in};
 
-    if !fgro_available() {
-        eprintln!("skipping run_apply_in_local_end_to_end: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping run_apply_in_local_end_to_end: ZAP_GRO not set");
         return;
     }
 
@@ -581,7 +581,7 @@ export default (zap) => {{
     // Dry-run: the directory is absent → one pending create, exit code 2 (drift).
     let dry = run_apply_in(
         Some(home.path()),
-        fgro(),
+        gro(),
         &config_path,
         ApplyOptions::default(),
     )
@@ -596,7 +596,7 @@ export default (zap) => {{
     // Wetrun: create it. No failures, exit 0.
     let wet = run_apply_in(
         Some(home.path()),
-        fgro(),
+        gro(),
         &config_path,
         ApplyOptions {
             wetrun: true,
@@ -623,7 +623,7 @@ export default (zap) => {{
     // Converged: a second dry-run is empty (idempotent), exit 0.
     let again = run_apply_in(
         Some(home.path()),
-        fgro(),
+        gro(),
         &config_path,
         ApplyOptions::default(),
     )
@@ -646,8 +646,8 @@ async fn apply_wetrun_executes_only_a_reviewed_plan() {
     use zap_core::commands::apply::{ApplyOptions, render_apply, run_apply_in};
     use zap_types::last_run::PlanUnreviewed;
 
-    if !fgro_available() {
-        eprintln!("skipping apply_wetrun_executes_only_a_reviewed_plan: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping apply_wetrun_executes_only_a_reviewed_plan: ZAP_GRO not set");
         return;
     }
 
@@ -674,7 +674,7 @@ export default (zap) => {{
     };
 
     // Nothing previewed yet: refused, nothing ran, and the refusal is itself the preview.
-    let refused = run_apply_in(Some(home.path()), fgro(), &config_path, wetrun())
+    let refused = run_apply_in(Some(home.path()), gro(), &config_path, wetrun())
         .await
         .unwrap();
     assert_eq!(
@@ -702,7 +702,7 @@ export default (zap) => {{
     );
 
     // The same plan again binds to that preview and executes.
-    let wet = run_apply_in(Some(home.path()), fgro(), &config_path, wetrun())
+    let wet = run_apply_in(Some(home.path()), gro(), &config_path, wetrun())
         .await
         .unwrap();
     assert_eq!(wet.refused, None, "{wet:?}");
@@ -713,16 +713,10 @@ export default (zap) => {{
     // A `detect` pass previews no plan, so a wetrun after it can't bind — unless the
     // plan is empty, which needs no review (the directory is converged now).
     let _ = std::fs::remove_dir(&managed);
-    zap_core::commands::detect::run_detect_in(
-        Some(home.path()),
-        fgro(),
-        &config_path,
-        false,
-        false,
-    )
-    .await
-    .unwrap();
-    let after_detect = run_apply_in(Some(home.path()), fgro(), &config_path, wetrun())
+    zap_core::commands::detect::run_detect_in(Some(home.path()), gro(), &config_path, false, false)
+        .await
+        .unwrap();
+    let after_detect = run_apply_in(Some(home.path()), gro(), &config_path, wetrun())
         .await
         .unwrap();
     assert_eq!(
@@ -737,7 +731,7 @@ export default (zap) => {{
     // An explicit hash binds alone: wrong → refused; right → executes with no preview.
     let wrong = run_apply_in(
         Some(home.path()),
-        fgro(),
+        gro(),
         &config_path,
         ApplyOptions {
             expect_plan: Some("not-the-plan".to_owned()),
@@ -755,7 +749,7 @@ export default (zap) => {{
     assert!(!managed.exists());
     let right = run_apply_in(
         Some(home.path()),
-        fgro(),
+        gro(),
         &config_path,
         ApplyOptions {
             expect_plan: refused.plan_hash.hash().map(str::to_owned),
@@ -770,7 +764,7 @@ export default (zap) => {{
     // `--expect-plan` on a dry run is a usage error: a dry run only previews.
     let dry = run_apply_in(
         Some(home.path()),
-        fgro(),
+        gro(),
         &config_path,
         ApplyOptions {
             expect_plan: refused.plan_hash.hash().map(str::to_owned),
@@ -795,8 +789,8 @@ export default (zap) => {{
 async fn apply_dry_run_reports_an_unverifiable_diff() {
     use zap_core::commands::apply::{ApplyOptions, render_apply, run_apply_in};
 
-    if !fgro_available() {
-        eprintln!("skipping apply_dry_run_reports_an_unverifiable_diff: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping apply_dry_run_reports_an_unverifiable_diff: ZAP_GRO not set");
         return;
     }
 
@@ -828,7 +822,7 @@ export default (zap) => {{
 
     let report = run_apply_in(
         Some(home.path()),
-        fgro(),
+        gro(),
         &config_path,
         ApplyOptions::default(),
     )
@@ -864,8 +858,8 @@ export default (zap) => {{
 async fn text_that_spells_a_reference_in_inline_content_is_written_as_it_is() {
     use zap_core::commands::apply::{ApplyOptions, render_apply, run_apply_in};
 
-    if !fgro_available() {
-        eprintln!("skipping the inline-content text test: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping the inline-content text test: ZAP_GRO not set");
         return;
     }
 
@@ -894,7 +888,7 @@ export default (zap) => {{
 
     let dry = run_apply_in(
         Some(home.path()),
-        fgro(),
+        gro(),
         &config_path,
         ApplyOptions::default(),
     )
@@ -906,7 +900,7 @@ export default (zap) => {{
 
     let wet = run_apply_in(
         Some(home.path()),
-        fgro(),
+        gro(),
         &config_path,
         ApplyOptions {
             wetrun: true,
@@ -935,9 +929,9 @@ export default (zap) => {{
 async fn apply_reports_an_undetermined_resource_on_both_run_modes() {
     use zap_core::commands::apply::{ApplyOptions, render_apply, run_apply_in};
 
-    if !fgro_available() {
+    if !gro_available() {
         eprintln!(
-            "skipping apply_reports_an_undetermined_resource_on_both_run_modes: ZAP_FGRO not set"
+            "skipping apply_reports_an_undetermined_resource_on_both_run_modes: ZAP_GRO not set"
         );
         return;
     }
@@ -962,7 +956,7 @@ export default (zap) => {
 
     let dry = run_apply_in(
         Some(home.path()),
-        fgro(),
+        gro(),
         &config_path,
         ApplyOptions::default(),
     )
@@ -991,7 +985,7 @@ export default (zap) => {
     // exit 0 either — nothing was applied for the resource it couldn't read.
     let wet = run_apply_in(
         Some(home.path()),
-        fgro(),
+        gro(),
         &config_path,
         ApplyOptions {
             wetrun: true,
@@ -1014,10 +1008,10 @@ export default (zap) => {
 async fn apply_wetrun_reports_residual_when_a_completed_change_does_not_converge() {
     use zap_core::commands::apply::{ApplyOptions, render_apply, run_apply_in};
 
-    if !fgro_available() {
+    if !gro_available() {
         eprintln!(
             "skipping apply_wetrun_reports_residual_when_a_completed_change_does_not_converge: \
-             ZAP_FGRO not set"
+             ZAP_GRO not set"
         );
         return;
     }
@@ -1041,7 +1035,7 @@ export default (zap) => {
     // The preview the wetrun binds to.
     run_apply_in(
         Some(home.path()),
-        fgro(),
+        gro(),
         &config_path,
         ApplyOptions::default(),
     )
@@ -1049,7 +1043,7 @@ export default (zap) => {
     .unwrap();
     let wet = run_apply_in(
         Some(home.path()),
-        fgro(),
+        gro(),
         &config_path,
         ApplyOptions {
             wetrun: true,

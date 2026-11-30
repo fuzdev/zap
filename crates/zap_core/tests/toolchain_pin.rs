@@ -1,8 +1,8 @@
-//! The toolchain pin end to end: `zap lock` records the blake3 of the `fgro` it
+//! The toolchain pin end to end: `zap lock` records the blake3 of the `gro` it
 //! evaluates with, every other command evaluates only through a binary that hashes to
 //! the lock's pin, and `zap lock --check` reports a pin the binary moved off.
 //!
-//! Requires `ZAP_FGRO` (config eval); checks nothing without it, where
+//! Requires `ZAP_GRO` (config eval); checks nothing without it, where
 //! `required_programs.rs` fails.
 
 #![expect(
@@ -15,7 +15,7 @@ mod scratch;
 
 use std::path::{Path, PathBuf};
 
-use common::{fgro, fgro_available, toolchain};
+use common::{gro, gro_available, toolchain};
 use zap_core::commands::lock::{render_lock, render_lock_check, run_lock_check_in, run_lock_in};
 use zap_core::commands::update::run_update_in;
 use zap_core::commands::{run_config_validate_in, status::run_status_in};
@@ -39,17 +39,17 @@ fn project() -> (tempfile::TempDir, PathBuf) {
 fn pin_lock(config: &Path, pin: &str) {
     std::fs::write(
         lock_path_for(config),
-        format!(r#"{{"version": {LOCK_VERSION}, "toolchain": {{"fgro_blake3": "{pin}"}}, "entries": {{}}}}"#),
+        format!(r#"{{"version": {LOCK_VERSION}, "toolchain": {{"gro_blake3": "{pin}"}}, "entries": {{}}}}"#),
     )
     .unwrap();
 }
 
-/// No `fgro` named refuses before the lock is read, and a missing pin — no lock, or a
+/// No `gro` named refuses before the lock is read, and a missing pin — no lock, or a
 /// lock with none — refuses naming the lock, before anything is evaluated.
 #[tokio::test]
-async fn an_eval_needs_an_fgro_and_a_pin() {
-    if !fgro_available() {
-        eprintln!("skipping an_eval_needs_an_fgro_and_a_pin: ZAP_FGRO not set");
+async fn an_eval_needs_an_gro_and_a_pin() {
+    if !gro_available() {
+        eprintln!("skipping an_eval_needs_an_gro_and_a_pin: ZAP_GRO not set");
         return;
     }
     let home = scratch::tempdir().unwrap();
@@ -57,7 +57,7 @@ async fn an_eval_needs_an_fgro_and_a_pin() {
     let error = run_config_validate_in(Some(home.path()), None, &config)
         .await
         .unwrap_err();
-    assert!(matches!(error, Error::FgroUnset), "{error:?}");
+    assert!(matches!(error, Error::GroUnset), "{error:?}");
     assert_eq!(error.exit_code(), 2);
 
     let lock = lock_path_for(&config).display().to_string();
@@ -66,16 +66,16 @@ async fn an_eval_needs_an_fgro_and_a_pin() {
             std::fs::write(lock_path_for(&config), text).unwrap();
         }
         for error in [
-            run_config_validate_in(Some(home.path()), fgro(), &config)
+            run_config_validate_in(Some(home.path()), gro(), &config)
                 .await
                 .unwrap_err(),
-            run_status_in(Some(home.path()), fgro(), &config)
+            run_status_in(Some(home.path()), gro(), &config)
                 .await
                 .unwrap_err(),
-            run_lock_check_in(Some(home.path()), fgro(), &config)
+            run_lock_check_in(Some(home.path()), gro(), &config)
                 .await
                 .unwrap_err(),
-            run_update_in(Some(home.path()), fgro(), &config, &[])
+            run_update_in(Some(home.path()), gro(), &config, &[])
                 .await
                 .unwrap_err(),
         ] {
@@ -96,19 +96,19 @@ async fn an_eval_needs_an_fgro_and_a_pin() {
 /// whatever the lock held — nothing, or another build's pin — and every command then
 /// evaluates.
 #[tokio::test]
-async fn zap_lock_pins_the_fgro_it_evaluated_with() {
-    if !fgro_available() {
-        eprintln!("skipping zap_lock_pins_the_fgro_it_evaluated_with: ZAP_FGRO not set");
+async fn zap_lock_pins_the_gro_it_evaluated_with() {
+    if !gro_available() {
+        eprintln!("skipping zap_lock_pins_the_gro_it_evaluated_with: ZAP_GRO not set");
         return;
     }
     let home = scratch::tempdir().unwrap();
     let (_dir, config) = project();
-    let expected = toolchain().unwrap().fgro_blake3;
+    let expected = toolchain().unwrap().gro_blake3;
     for before in [None, Some("a".repeat(64))] {
         if let Some(pin) = &before {
             pin_lock(&config, pin);
         }
-        let report = run_lock_in(Some(home.path()), fgro(), &config)
+        let report = run_lock_in(Some(home.path()), gro(), &config)
             .await
             .unwrap();
         assert_eq!(report.toolchain, expected);
@@ -120,24 +120,24 @@ async fn zap_lock_pins_the_fgro_it_evaluated_with() {
         let rendered = render_lock(&report);
         match &before {
             Some(was) => assert!(
-                rendered.starts_with(&format!("pinned fgro {} (was {was})\n", expected.as_str())),
+                rendered.starts_with(&format!("pinned gro {} (was {was})\n", expected.as_str())),
                 "{rendered}"
             ),
             None => assert!(
-                rendered.starts_with(&format!("pinned fgro {}\n", expected.as_str())),
+                rendered.starts_with(&format!("pinned gro {}\n", expected.as_str())),
                 "{rendered}"
             ),
         }
         let lock = read_zap_lock(&lock_path_for(&config)).unwrap().unwrap();
-        assert_eq!(lock.toolchain.unwrap().fgro_blake3, expected);
+        assert_eq!(lock.toolchain.unwrap().gro_blake3, expected);
         assert_eq!(
-            run_config_validate_in(Some(home.path()), fgro(), &config)
+            run_config_validate_in(Some(home.path()), gro(), &config)
                 .await
                 .unwrap(),
             0
         );
     }
-    assert!(home.path().join("cache/fgro_pins").is_dir());
+    assert!(home.path().join("cache/gro_pins").is_dir());
 }
 
 /// A binary that doesn't hash to the lock's pin refuses every eval but `zap lock`'s,
@@ -145,8 +145,8 @@ async fn zap_lock_pins_the_fgro_it_evaluated_with() {
 /// evaluating the config, and `zap update` doesn't re-pin it.
 #[tokio::test]
 async fn a_stale_pin_refuses_and_lock_check_reports_it() {
-    if !fgro_available() {
-        eprintln!("skipping a_stale_pin_refuses_and_lock_check_reports_it: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping a_stale_pin_refuses_and_lock_check_reports_it: ZAP_GRO not set");
         return;
     }
     let home = scratch::tempdir().unwrap();
@@ -154,40 +154,40 @@ async fn a_stale_pin_refuses_and_lock_check_reports_it() {
     let stale = ContentHash::new("b".repeat(64)).unwrap();
     pin_lock(&config, stale.as_str());
 
-    let error = run_config_validate_in(Some(home.path()), fgro(), &config)
+    let error = run_config_validate_in(Some(home.path()), gro(), &config)
         .await
         .unwrap_err();
-    assert!(matches!(error, Error::FgroPinMismatch { .. }), "{error:?}");
+    assert!(matches!(error, Error::GroPinMismatch { .. }), "{error:?}");
     assert_eq!(error.exit_code(), 2);
     let rendered = error.render();
     assert!(rendered.contains("run `zap lock` to pin it"), "{rendered}");
 
-    let error = run_update_in(Some(home.path()), fgro(), &config, &[])
+    let error = run_update_in(Some(home.path()), gro(), &config, &[])
         .await
         .unwrap_err();
-    assert!(matches!(error, Error::FgroPinMismatch { .. }), "{error:?}");
+    assert!(matches!(error, Error::GroPinMismatch { .. }), "{error:?}");
     assert_eq!(
         read_zap_lock(&lock_path_for(&config))
             .unwrap()
             .unwrap()
             .toolchain
             .unwrap()
-            .fgro_blake3,
+            .gro_blake3,
         stale
     );
 
     // The config is broken: an eval would fail. The check reports the pin and stops.
     scratch::write_config(&config, "export default () => { throw new Error('x'); };\n").unwrap();
-    let check = run_lock_check_in(Some(home.path()), fgro(), &config)
+    let check = run_lock_check_in(Some(home.path()), gro(), &config)
         .await
         .unwrap();
     assert_eq!(check.exit_code(), 1);
     let stale_toolchain = check.stale_toolchain.as_ref().unwrap();
     assert_eq!(stale_toolchain.pinned, stale);
-    assert_eq!(stale_toolchain.current, toolchain().unwrap().fgro_blake3);
+    assert_eq!(stale_toolchain.current, toolchain().unwrap().gro_blake3);
     let rendered = render_lock_check(&check);
     assert!(
-        rendered.starts_with("error: the toolchain pin is stale — fgro ")
+        rendered.starts_with("error: the toolchain pin is stale — gro ")
             && rendered.contains(&format!("the lock pins {}", stale.as_str()))
             && rendered.contains("its entries were not checked"),
         "{rendered}"

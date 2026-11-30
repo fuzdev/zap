@@ -8,9 +8,9 @@
 # built and runs instead of skipping), the release dep-graph audit (`cargo
 # xtask check-release` — the rail that keeps `fuz_audit` and the other
 # test/audit crates out of the `zap` binary), and rustdoc held at zero
-# warnings. The config-eval tests need an `fgro` build (`ZAP_FGRO`), which CI
-# can't get until fgro ships a release: they skip here, accepted by
-# `ZAP_TEST_ALLOW_NO_FGRO=1` on the test steps, and run locally
+# warnings. The config-eval tests need a gro (`ZAP_GRO`), which CI
+# can't get until gro ships a release: they skip here, accepted by
+# `ZAP_TEST_ALLOW_NO_GRO=1` on the test steps, and run locally
 # (docs/contributing.md).
 #
 # Layout: zap path-depends on `fuz_eval` and `fuz_audit` in the sibling `fuz`
@@ -128,11 +128,11 @@ jobs:
       - name: Clippy
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
-      # No `fgro` in CI yet: the config-eval tests skip, and
-      # `ZAP_TEST_ALLOW_NO_FGRO=1` tells `required_programs` that's expected.
+      # No `gro` in CI yet: the config-eval tests skip, and
+      # `ZAP_TEST_ALLOW_NO_GRO=1` tells `required_programs` that's expected.
       - name: Test
         env:
-          ZAP_TEST_ALLOW_NO_FGRO: '1'
+          ZAP_TEST_ALLOW_NO_GRO: '1'
         run: cargo test --locked --workspace
 
       # `~/.zap` directory modes are load-bearing (the home is held at 0700,
@@ -144,24 +144,24 @@ jobs:
       # already built by the step above, so this leg costs test execution only.
       - name: Test (umask 000)
         env:
-          ZAP_TEST_ALLOW_NO_FGRO: '1'
+          ZAP_TEST_ALLOW_NO_GRO: '1'
         run: |
           umask 000
           cargo test --locked --workspace
 
       # `src/test/zap_config_validate.test.ts`, the `zap config validate` e2e,
-      # needs `ZAP_FGRO` and a built `target/debug/zap`. CI has no `fgro`, so
+      # needs `ZAP_GRO` and a built `target/debug/zap`. CI has no `gro`, so
       # the e2e is reported skipped; this step says so in the log and asserts
       # the binary it would run.
       - name: Note the e2e's skip and verify its zap binary
         run: |
-          echo "::warning::zap config validate e2e skipped: no fgro build in CI (ZAP_FGRO unset)"
+          echo "::warning::zap config validate e2e skipped: no gro in CI (ZAP_GRO unset)"
           target/debug/zap version
 
-      # `npx @fuzdev/gro`, as the ecosystem's other repos run it in CI: gro is a
-      # devDependency here, so `npx` resolves the version `npm ci` just
-      # installed from the lockfile. (Local development uses the global `gro`;
-      # a runner has none.) `--workspace` fails on a dirty git tree;
+      # `npx @fuzdev/gro`, the Node gro, as the ecosystem's other repos run it
+      # in CI: it is a devDependency here, so `npx` resolves the version `npm
+      # ci` just installed from the lockfile. (Local development uses the
+      # global Node gro; a runner has none.) `--workspace` fails on a dirty git tree;
       # `--build` adds the static site build.
       - name: gro check
         run: npx @fuzdev/gro check --workspace --build --lint

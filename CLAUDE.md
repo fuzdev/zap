@@ -17,7 +17,7 @@ A config declares what should be true of a machine. Zap reads the machine live, 
 the difference, shows it with a hash, and changes nothing until `--wetrun`, which
 executes only the reviewed plan and then reads the machine again. `zap deploy` ships
 an application to the host as a versioned release. The config is TypeScript,
-evaluated by a pinned `fgro eval` (Gro's runtime, in its kernel sandbox) to inert JSON. Scope and non-goals:
+evaluated by a pinned `gro eval` (Gro's runtime, in its kernel sandbox) to inert JSON. Scope and non-goals:
 `docs/introduction.md`; positioning: `docs/comparison.md`.
 
 ## This repo holds two things
@@ -58,9 +58,9 @@ Cargo.toml            # workspace manifest
 Each is stated in full where it points; know them before touching the engine.
 
 - **Config eval.** `zap.ts` is evaluated by the sibling `fuz_eval` crate, a thin
-  client of `fgro eval` (trust root, uid drop, the binary's pin, the envelope);
-  the walls are fgro's own. Zap supplies the driver (`DRIVER_JS`,
-  `builder_fgro.js`), the `fgro` path (`--fgro` / `ZAP_FGRO`, threaded through
+  client of `gro eval` (trust root, uid drop, gro's pin, the envelope);
+  the walls are gro's own. Zap supplies the driver (`DRIVER_JS`,
+  `builder_fgro.js`), the `gro` path (`--gro` / `ZAP_GRO`, threaded through
   the `run_*_in` cores), the toolchain pin from `zap.lock` (`zap lock` writes it),
   and the `ZapConfig` parse (`zap_core::config`). The
   walls and the project rules are `docs/security.md` § The config can only
@@ -126,9 +126,9 @@ sibling crates and would reformat files in the `fuz` checkout. `check` / `clippy
 was last installed; `cargo build` doesn't update it. After any engine change run
 `cargo xtask install`, or a consumer config fails or mis-plans against a stale binary
 in ways that look like config bugs. Recipe edits need no build: the package `exports`
-carry a `gro` condition pointing at `src/lib/*.ts`, which `fgro` resolves a config's
+carry a `gro` condition pointing at `src/lib/*.ts`, which `gro` resolves a config's
 recipe imports through; run `gro build` for the types.
-`ZAP_FGRO` names a copy of `fgro` updated deliberately (`docs/install.md`), and
+`ZAP_GRO` names a copy of `gro` updated deliberately (`docs/install.md`), and
 each consumer's `zap.lock` pins it: after updating the copy, `zap lock` re-pins.
 
 ## Working on the docs
@@ -147,7 +147,7 @@ each consumer's `zap.lock` pins it: after updating the copy, `zap lock` re-pins.
 Hermetic: nothing in the suite reaches a remote host. Tests gated on an external
 program skip without it, and a crate's `tests/required_programs.rs` fails unless
 the program is present or `ZAP_TEST_ALLOW_NO_<NAME>=1`. Config-eval tests need
-`ZAP_FGRO`, an absolute path to a runnable build, set for the test run (`ZAP_FGRO=<abs
+`ZAP_GRO`, an absolute path to a runnable build, set for the test run (`ZAP_GRO=<abs
 path to gro/target/gro_snapshot/release/fgro> cargo test --workspace`). The
 per-crate gates: `docs/contributing.md`; the VMs: `docs/testing.md`; the
 differential harness: `docs/differential.md`.
@@ -156,7 +156,7 @@ differential harness: `docs/differential.md`.
 
 - **Fuz**: the sibling repository whose `fuz_eval` crate Zap's engine depends on by
   relative path (`../fuz`), and the curated installer for first-party binaries.
-- **Gro**: builds `fgro`, the runtime every config is evaluated with; Zap runs it
+- **Gro**: builds `gro`, the runtime every config is evaluated with; Zap runs it
   as a separate binary, never links it.
 - **fuz_app**: Zap's `fuz_app_*` recipes and `deploy` conventions (`/ready`,
   `shared/.env.production`) match fuz_app servers. Zap runs the Fuz project's own

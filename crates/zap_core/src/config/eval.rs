@@ -1,14 +1,14 @@
 //! The config eval: evaluate `zap.ts` through the shared one-shot primitive
-//! ([`fuz_eval::eval_module`], a pinned `fgro eval`) and parse the value into a
+//! ([`fuz_eval::eval_module`], a pinned `gro eval`) and parse the value into a
 //! [`ZapConfig`].
 //!
-//! The spawn — the trust root, who `fgro` runs as, the pin, the envelope, the
-//! timeout, the error taxonomy — lives in `fuz_eval`, and the walls are `fgro`'s own.
+//! The spawn — the trust root, who `gro` runs as, the pin, the envelope, the
+//! timeout, the error taxonomy — lives in `fuz_eval`, and the walls are `gro`'s own.
 //! This module owns the zap-specific parts: the embedded [`DRIVER_JS`] driver (see
 //! `config/mod.rs`), the eval's time bound, the [`ZapConfig`] parse, and the mapping of
 //! `fuz_eval`'s errors onto zap's [`Error`].
 //!
-//! **The walls are `fgro`'s.** Before any of the config's code runs, `fgro` confines
+//! **The walls are `gro`'s.** Before any of the config's code runs, `gro` confines
 //! itself in a kernel box (Landlock and seccomp) that admits reads under the config's
 //! project and the packages linked into its `node_modules`, and nothing else: no
 //! write, no network, no exec, no `/proc`. The evaluated code reads no environment
@@ -22,12 +22,12 @@
 //! directories its owner (under `sudo`, also the invoking user) holds and no other user
 //! can write, to the first whose `package.json` holds more than a `"type"` /
 //! `"sideEffects"` marker, and refuses the eval when it finds none
-//! ([`Error::ConfigTrustRoot`]): a config needs a project of its own. `fgro` never runs
+//! ([`Error::ConfigTrustRoot`]): a config needs a project of its own. `gro` never runs
 //! as root: under `sudo` it drops to the project's owner ([`Error::ConfigRunAs`]). The
 //! rules and what they leave are `fuz_eval`'s crate docs.
 //!
 //! Determinism caveat: the driver refuses the ambient inputs its tables name, and
-//! `fgro` refuses the rest, so the same files declare the same thing on every machine.
+//! `gro` refuses the rest, so the same files declare the same thing on every machine.
 //! What varies is what the project's files say, which is the config's own content.
 
 use std::borrow::Cow;
@@ -35,7 +35,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use fuz_eval::{EvalErrorKind, FgroProblem, GraphDump};
+use fuz_eval::{EvalErrorKind, GraphDump, GroProblem};
 use zap_types::scalar::ContentHash;
 use zap_types::schema::{WireError, ZapConfig};
 
@@ -43,25 +43,25 @@ use crate::config::DRIVER_JS;
 use crate::error::{Error, Result};
 use crate::escape::escape_line;
 
-/// The time bound on a single config eval, passed to `fgro` as its `--timeout`.
+/// The time bound on a single config eval, passed to `gro` as its `--timeout`.
 ///
 /// A real eval is sub-second; this catches a pathological config (an infinite loop in
-/// a builder call) rather than hanging the command. Generous, since `fgro` runs jitless.
+/// a builder call) rather than hanging the command. Generous, since `gro` runs jitless.
 pub const EVAL_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// Which `fgro` evaluates a config, and the blake3 it must hash to.
+/// Which `gro` evaluates a config, and the blake3 it must hash to.
 #[derive(Debug, Clone, Copy)]
-pub struct PinnedFgro<'a> {
-    /// The binary, as the operator named it (`--fgro`, `ZAP_FGRO`).
+pub struct PinnedGro<'a> {
+    /// The binary, as the operator named it (`--gro`, `ZAP_GRO`).
     pub path: &'a Path,
     /// The project's toolchain pin.
     pub pin: &'a ContentHash,
-    /// The stat-keyed hash cache (`crate::config::fgro::pin_cache_dir`); `None` hashes
+    /// The stat-keyed hash cache (`crate::config::gro::pin_cache_dir`); `None` hashes
     /// the binary on every eval.
     pub pin_cache: Option<&'a Path>,
 }
 
-/// Evaluate a `zap.ts` config through the pinned `fgro` and parse the value into a
+/// Evaluate a `zap.ts` config through the pinned `gro` and parse the value into a
 /// [`ZapConfig`].
 ///
 /// # Errors
@@ -69,21 +69,21 @@ pub struct PinnedFgro<'a> {
 /// - [`Error::ConfigTrustRoot`] — the config's project can't be settled: the config or
 ///   its directory is writable by every user, a `package.json` on the way up can't be
 ///   read or isn't valid, or no `package.json` sets a project.
-/// - [`Error::ConfigRunAs`] — there is no user `fgro` may run as.
-/// - [`Error::FgroUnusable`], [`Error::FgroPinMismatch`] — the binary is missing, isn't
+/// - [`Error::ConfigRunAs`] — there is no user `gro` may run as.
+/// - [`Error::GroUnusable`], [`Error::GroPinMismatch`] — the binary is missing, isn't
 ///   one that can run pinned, or doesn't hash to the pin.
-/// - [`Error::ConfigEval`] — `fgro` reported a failure (a throwing config, an import
+/// - [`Error::ConfigEval`] — `gro` reported a failure (a throwing config, an import
 ///   that doesn't resolve, a read outside the box, its timeout, …), by kind.
-/// - [`Error::ConfigEvalTimeout`] — `fgro` didn't stop at its timeout and was killed.
-/// - [`Error::ConfigEvalOutputTooLarge`] — `fgro` wrote more than the capture cap.
+/// - [`Error::ConfigEvalTimeout`] — `gro` didn't stop at its timeout and was killed.
+/// - [`Error::ConfigEvalOutputTooLarge`] — `gro` wrote more than the capture cap.
 /// - [`Error::ConfigParse`] — the value didn't match the schema, a reference in a field
 ///   that takes none included ([`ZapConfig::from_wire`]).
-/// - [`Error::FgroProtocolVersion`] — `fgro` answered in an eval protocol or graph
+/// - [`Error::GroProtocolVersion`] — `gro` answered in an eval protocol or graph
 ///   version this zap doesn't read.
-/// - [`Error::FgroRun`], [`Error::ConfigIo`] — `fgro` crashed, broke its protocol, or
+/// - [`Error::GroRun`], [`Error::ConfigIo`] — `gro` crashed, broke its protocol, or
 ///   couldn't be spawned or talked to.
-pub async fn eval_config(config_path: &Path, fgro: PinnedFgro<'_>) -> Result<ZapConfig> {
-    Ok(eval_config_raw(config_path, fgro).await?.config)
+pub async fn eval_config(config_path: &Path, gro: PinnedGro<'_>) -> Result<ZapConfig> {
+    Ok(eval_config_raw(config_path, gro).await?.config)
 }
 
 /// What [`eval_config_raw`] returns: the parsed config, the value it was parsed from,
@@ -94,13 +94,13 @@ pub struct EvaluatedConfig {
     pub config: ZapConfig,
     /// The value as JSON text, keys sorted, for persisting as the L0 eval-cache value.
     pub value_json: String,
-    /// The canonical config path `fgro` evaluated (the envelope's `entry.id`).
+    /// The canonical config path `gro` evaluated (the envelope's `entry.id`).
     pub config_path: PathBuf,
     /// The module graph the run loaded — what the eval cache's manifest is captured
     /// from.
     pub graph: GraphDump,
-    /// The blake3 of the `fgro` binary that evaluated: the pin it was verified against.
-    pub fgro_blake3: ContentHash,
+    /// The blake3 of the gro that evaluated: the pin it was verified against.
+    pub gro_blake3: ContentHash,
 }
 
 /// Like [`eval_config`], but also returns the value's JSON, the canonical path
@@ -108,15 +108,15 @@ pub struct EvaluatedConfig {
 ///
 /// # Errors
 /// Same as [`eval_config`].
-pub async fn eval_config_raw(config_path: &Path, fgro: PinnedFgro<'_>) -> Result<EvaluatedConfig> {
+pub async fn eval_config_raw(config_path: &Path, gro: PinnedGro<'_>) -> Result<EvaluatedConfig> {
     let output = fuz_eval::eval_module(&fuz_eval::EvalRequest {
         config_path,
         driver_js: DRIVER_JS,
         timeout: EVAL_TIMEOUT,
-        fgro: fuz_eval::FgroPin {
-            path: fgro.path,
-            expected_blake3: fgro.pin.as_str(),
-            cache_dir: fgro.pin_cache,
+        gro: fuz_eval::GroPin {
+            path: gro.path,
+            expected_blake3: gro.pin.as_str(),
+            cache_dir: gro.pin_cache,
         },
     })
     .await
@@ -131,7 +131,7 @@ pub async fn eval_config_raw(config_path: &Path, fgro: PinnedFgro<'_>) -> Result
         value_json: output.value_json,
         config_path: output.config_path,
         graph: output.graph,
-        fgro_blake3: fgro.pin.clone(),
+        gro_blake3: gro.pin.clone(),
     })
 }
 
@@ -159,10 +159,10 @@ fn escaped(error: WireError) -> WireError {
 
 /// Map a [`fuz_eval::EvalError`] to the engine's [`Error`] taxonomy.
 ///
-/// Where `fuz_eval`'s message is used whole, it has escaped what `fgro` and the disk
+/// Where `fuz_eval`'s message is used whole, it has escaped what `gro` and the disk
 /// wrote; zap's render escapes each line again, which leaves an escaped line as it is.
 /// An eval failure is taken apart instead ([`Error::ConfigEval`]), so its hint, which
-/// can name `fgro`'s own flags, is zap's to word.
+/// can name `gro`'s own flags, is zap's to word.
 pub(crate) fn map_eval_error(error: fuz_eval::EvalError) -> Error {
     use fuz_eval::{EvalError as E, ProtocolViolation as V};
     let version_mismatch = matches!(
@@ -214,7 +214,7 @@ pub(crate) fn map_eval_error(error: fuz_eval::EvalError) -> Error {
                 path,
                 kind,
                 message: report,
-                fgro_hint: hint,
+                gro_hint: hint,
                 // a config's console output can be coloured for a terminal; the colour is
                 // dropped, the text kept
                 stderr: crate::escape::strip_sgr(&stderr).into_owned(),
@@ -239,39 +239,39 @@ pub(crate) fn map_eval_error(error: fuz_eval::EvalError) -> Error {
             .to_string(),
             problem,
         },
-        error @ E::FgroUnusable { problem, .. } => Error::FgroUnusable {
+        error @ E::GroUnusable { problem, .. } => Error::GroUnusable {
             problem,
             message: error.to_string(),
         },
-        error @ E::PinMismatch { .. } => Error::FgroPinMismatch {
+        error @ E::PinMismatch { .. } => Error::GroPinMismatch {
             message: error.to_string(),
         },
-        error @ E::PinCacheDir { .. } => Error::FgroPinCache(error.to_string()),
+        error @ E::PinCacheDir { .. } => Error::GroPinCache(error.to_string()),
         // A version this zap doesn't read is a build that doesn't match it: the operator's
-        // to fix. Every other violation is fgro misbehaving, or (a project that moved
+        // to fix. Every other violation is gro misbehaving, or (a project that moved
         // between the two walks) the disk changing under the eval: a retry may clear it.
-        error @ E::Protocol { .. } if version_mismatch => Error::FgroProtocolVersion {
+        error @ E::Protocol { .. } if version_mismatch => Error::GroProtocolVersion {
             message: error.to_string(),
         },
         error @ (E::Protocol { .. }
-        | E::FgroCrashed { .. }
+        | E::GroCrashed { .. }
         | E::NotUtf8 { .. }
-        | E::FgroIo { .. }
-        | E::FgroSpawn { .. }) => Error::FgroRun(error.to_string()),
+        | E::GroIo { .. }
+        | E::GroSpawn { .. }) => Error::GroRun(error.to_string()),
         E::Io(source) => Error::ConfigIo(source),
     }
 }
 
-/// The hint for an [`Error::ConfigEval`], in zap's words: `fgro`'s own, unless it names
-/// one of `fgro`'s flags, which zap doesn't pass through, and a zap one by kind for
+/// The hint for an [`Error::ConfigEval`], in zap's words: `gro`'s own, unless it names
+/// one of `gro`'s flags, which zap doesn't pass through, and a zap one by kind for
 /// the kinds whose fix is zap's to say.
 ///
-/// `fgro` gives a flag-naming hint for a jitless timeout (`--jit`, `--timeout`) and for
+/// `gro` gives a flag-naming hint for a jitless timeout (`--jit`, `--timeout`) and for
 /// what a jitless eval lacks (`--jit` for `WebAssembly`, and in the note on code
 /// generation from strings); a hint is matched only on whether it names one.
-pub(crate) fn eval_hint(kind: EvalErrorKind, fgro_hint: Option<&str>) -> Option<Cow<'static, str>> {
+pub(crate) fn eval_hint(kind: EvalErrorKind, gro_hint: Option<&str>) -> Option<Cow<'static, str>> {
     let names_a_flag = |hint: &str| hint.contains("--jit") || hint.contains("--timeout");
-    match (kind, fgro_hint) {
+    match (kind, gro_hint) {
         (EvalErrorKind::Timeout, _) => Some(Cow::Borrowed(TIMEOUT_HINT)),
         (_, Some(hint)) if names_a_flag(hint) => Some(Cow::Borrowed(JITLESS_HINT)),
         (_, Some(hint)) => Some(Cow::Owned(escape_line(hint).into_owned())),
@@ -283,7 +283,7 @@ pub(crate) fn eval_hint(kind: EvalErrorKind, fgro_hint: Option<&str>) -> Option<
     }
 }
 
-/// The hint for an eval `fgro` stopped at its timeout.
+/// The hint for an eval `gro` stopped at its timeout.
 const TIMEOUT_HINT: &str = "zap evaluates a config jitless, in V8's interpreter, and stops it \
                             after 30 s; neither is a setting. A config declares data: move \
                             heavy computation out of it, and write its results in as literals.";
@@ -299,34 +299,34 @@ const RESOLVE_HINT: &str = "Every static import must resolve from the config's p
                             run `npm install`), a relative one by its file name with the \
                             extension. `node:` built-ins and URLs don't resolve.";
 
-/// The hint for an eval that reached `fgro`'s cap on its JS heap.
-const HEAP_HINT: &str = "fgro caps an eval's JS heap, and the cap is fgro's, not a zap \
+/// The hint for an eval that reached `gro`'s cap on its JS heap.
+const HEAP_HINT: &str = "gro caps an eval's JS heap, and the cap is gro's, not a zap \
                          setting. A config declares data: build large data outside it, and \
                          keep only what zap needs in it.";
 
-/// The hint for an eval that reached `fgro`'s cap on its process's memory outside the
+/// The hint for an eval that reached `gro`'s cap on its process's memory outside the
 /// heap, as a large `ArrayBuffer` does.
-const MEMORY_HINT: &str = "fgro caps an eval's process memory, and the cap is fgro's, not a zap \
+const MEMORY_HINT: &str = "gro caps an eval's process memory, and the cap is gro's, not a zap \
                            setting. A config declares data: keep large buffers (ArrayBuffer, \
                            typed arrays) out of it, and build large data outside it.";
 
-/// The hint for a host that can't hold `fgro`'s sandbox.
-const ENVIRONMENT_HINT: &str = "this host or process can't hold fgro's eval: it needs Linux with \
+/// The hint for a host that can't hold `gro`'s sandbox.
+const ENVIRONMENT_HINT: &str = "this host or process can't hold gro's eval: it needs Linux with \
                                 Landlock (ABI 6 or later) and seccomp, and a process it can \
-                                confine (see fgro's message).";
+                                confine (see gro's message).";
 
-/// The hint for an [`Error::FgroUnusable`], by what is wrong.
-pub(crate) const fn fgro_unusable_hint(problem: FgroProblem) -> Option<&'static str> {
+/// The hint for an [`Error::GroUnusable`], by what is wrong.
+pub(crate) const fn gro_unusable_hint(problem: GroProblem) -> Option<&'static str> {
     match problem {
-        FgroProblem::Symlink | FgroProblem::Script | FgroProblem::NotElf => {
-            Some("Name the fgro binary itself in `--fgro` or `ZAP_FGRO`, not a link or a wrapper.")
+        GroProblem::Symlink | GroProblem::Script | GroProblem::NotElf => {
+            Some("Name gro itself in `--gro` or `ZAP_GRO`, not a link or a wrapper.")
         }
-        FgroProblem::NotFound
-        | FgroProblem::NotRegularFile
-        | FgroProblem::SetId
-        | FgroProblem::ProcUnavailable
-        | FgroProblem::ChangedWhileHashing
-        | FgroProblem::ChangedSincePin => None,
+        GroProblem::NotFound
+        | GroProblem::NotRegularFile
+        | GroProblem::SetId
+        | GroProblem::ProcUnavailable
+        | GroProblem::ChangedWhileHashing
+        | GroProblem::ChangedSincePin => None,
     }
 }
 
@@ -337,13 +337,13 @@ mod tests {
     use super::escaped;
     use crate::error::Error;
 
-    /// A hint that names one of fgro's flags, which zap doesn't pass through, is
-    /// zap's own instead; a timeout always gets zap's; any other hint of fgro's is
+    /// A hint that names one of gro's flags, which zap doesn't pass through, is
+    /// zap's own instead; a timeout always gets zap's; any other hint of gro's is
     /// kept, escaped.
     #[test]
-    fn an_eval_hint_never_names_an_fgro_flag() {
+    fn an_eval_hint_never_names_an_gro_flag() {
         use fuz_eval::EvalErrorKind as K;
-        for (kind, fgro, expected) in [
+        for (kind, gro, expected) in [
             (
                 K::Timeout,
                 Some("pass --jit or a longer --timeout"),
@@ -366,8 +366,8 @@ mod tests {
             (K::Memory, None, Some(super::MEMORY_HINT)),
             (K::ModuleThrew, None, None),
         ] {
-            let hint = super::eval_hint(kind, fgro);
-            assert_eq!(hint.as_deref(), expected, "{kind:?} {fgro:?}");
+            let hint = super::eval_hint(kind, gro);
+            assert_eq!(hint.as_deref(), expected, "{kind:?} {gro:?}");
             if let Some(hint) = hint {
                 assert!(
                     !hint.contains("--jit") && !hint.contains("--timeout"),
@@ -417,11 +417,11 @@ mod tests {
         );
     }
 
-    /// An fgro answering in an eval protocol or graph version this zap doesn't read is
+    /// A gro answering in an eval protocol or graph version this zap doesn't read is
     /// needs-action with a hint, its message `fuz_eval`'s; any other violation of the
-    /// protocol is fgro misbehaving, exit 1.
+    /// protocol is gro misbehaving, exit 1.
     #[test]
-    fn a_protocol_version_fgro_doesnt_speak_is_needs_action() {
+    fn a_protocol_version_gro_doesnt_speak_is_needs_action() {
         use fuz_eval::ProtocolViolation as V;
         let refused = |violation: V| {
             super::map_eval_error(fuz_eval::EvalError::Protocol {
@@ -439,13 +439,13 @@ mod tests {
         ] {
             let error = refused(violation.clone());
             assert!(
-                matches!(&error, Error::FgroProtocolVersion { .. }),
+                matches!(&error, Error::GroProtocolVersion { .. }),
                 "{violation:?}: {error:?}"
             );
             assert_eq!(error.exit_code(), 2);
             let rendered = error.render();
             assert!(
-                rendered.starts_with("error: refused fgro's output for /p/zap.ts: its "),
+                rendered.starts_with("error: refused gro's output for /p/zap.ts: its "),
                 "{rendered}"
             );
             assert!(rendered.contains("run `zap lock` to pin"), "{rendered}");
@@ -459,7 +459,7 @@ mod tests {
         ] {
             let error = refused(violation.clone());
             assert!(
-                matches!(&error, Error::FgroRun(_)),
+                matches!(&error, Error::GroRun(_)),
                 "{violation:?}: {error:?}"
             );
             assert_eq!(error.exit_code(), 1);

@@ -481,10 +481,10 @@ impl DeployReport {
 /// recorded in the report, not returned as an error.
 pub async fn run_deploy(
     config_path: &Path,
-    fgro: Option<&Path>,
+    gro: Option<&Path>,
     options: &DeployOptions,
 ) -> Result<DeployReport> {
-    run_deploy_in(zap_home_default()?.as_deref(), fgro, config_path, options).await
+    run_deploy_in(zap_home_default()?.as_deref(), gro, config_path, options).await
 }
 
 /// [`run_deploy`] with the `~/.zap` root injected (the hermetic test seam).
@@ -493,7 +493,7 @@ pub async fn run_deploy(
 /// Same as [`run_deploy`].
 pub async fn run_deploy_in(
     zap_home: Option<&Path>,
-    fgro: Option<&Path>,
+    gro: Option<&Path>,
     config_path: &Path,
     options: &DeployOptions,
 ) -> Result<DeployReport> {
@@ -503,7 +503,7 @@ pub async fn run_deploy_in(
     let (config, target_conn, masker) = eval_target(
         config_path,
         zap_home,
-        fgro,
+        gro,
         options.no_cache,
         options.bootstrap,
     )

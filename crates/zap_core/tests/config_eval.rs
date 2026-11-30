@@ -1,6 +1,6 @@
-//! Integration tests for the config eval (`config::eval`), through a real `fgro`.
+//! Integration tests for the config eval (`config::eval`), through a real `gro`.
 //!
-//! These require `ZAP_FGRO`, an absolute path to an `fgro` build. They check nothing
+//! These require `ZAP_GRO`, an absolute path to a gro. They check nothing
 //! where it's unset, and `required_programs.rs` fails there.
 
 #![expect(
@@ -16,7 +16,7 @@ mod scratch;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use common::{fgro, fgro_available, pinned};
+use common::{gro, gro_available, pinned};
 use zap_core::config::eval_cache::observe_and_persist;
 use zap_core::config::{
     EvalCacheMode, EvalCacheObservation, eval_cached, eval_config, eval_config_raw,
@@ -50,8 +50,8 @@ fn write_config(dir: &Path, body: &str) -> PathBuf {
 
 #[tokio::test]
 async fn evaluates_a_minimal_config() {
-    if !fgro_available() {
-        eprintln!("skipping evaluates_a_minimal_config: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping evaluates_a_minimal_config: ZAP_GRO not set");
         return;
     }
     let dir = scratch::tempdir().unwrap();
@@ -79,8 +79,8 @@ export default (zap) => {
 
 #[tokio::test]
 async fn preserves_var_references_in_target() {
-    if !fgro_available() {
-        eprintln!("skipping preserves_var_references_in_target: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping preserves_var_references_in_target: ZAP_GRO not set");
         return;
     }
     let dir = scratch::tempdir().unwrap();
@@ -112,8 +112,8 @@ export default (zap) => {
 
 #[tokio::test]
 async fn evaluates_a_config_with_a_relative_import() {
-    if !fgro_available() {
-        eprintln!("skipping evaluates_a_config_with_a_relative_import: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping evaluates_a_config_with_a_relative_import: ZAP_GRO not set");
         return;
     }
     // A sibling helper module — config eval allows unrestricted reads, so a
@@ -144,13 +144,13 @@ export default (zap) => {
 #[cfg(unix)]
 #[tokio::test]
 async fn evaluates_a_config_importing_a_symlinked_dependency() {
-    if !fgro_available() {
-        eprintln!("skipping evaluates_a_config_importing_a_symlinked_dependency: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping evaluates_a_config_importing_a_symlinked_dependency: ZAP_GRO not set");
         return;
     }
     // A dependency package living OUTSIDE the config dir, symlinked into
     // node_modules the way npm installs a `"../sibling"` path dep — the canonical
-    // recipe-import shape: `fgro`'s box admits a package linked into the project. It
+    // recipe-import shape: `gro`'s box admits a package linked into the project. It
     // lives under the build's temp directory, not `/tmp`: a package reached through a
     // directory every user can write is refused.
     let dep = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
@@ -323,12 +323,12 @@ const CLOSED_SOURCES: &[(&str, &str, &str)] = &[
     ),
 ];
 
-/// The rows of [`CLOSED_SOURCES`] `fgro` refuses before the driver's tables can, or
+/// The rows of [`CLOSED_SOURCES`] `gro` refuses before the driver's tables can, or
 /// doesn't have at all, and what each says there: its own clock refusal for
 /// `performance`, its refusal of code generation from strings, and a `ReferenceError`
 /// for a global it lacks. The driver keeps the entries for the Deno form of the
 /// wrapper (`builder.js`), whose tables it shares.
-const FGRO_SAYS: &[(&str, &str)] = &[
+const GRO_SAYS: &[(&str, &str)] = &[
     ("(0, eval)('Date.now()')", CODE_GENERATION),
     ("new Function('return new Date()')()", CODE_GENERATION),
     (
@@ -396,10 +396,10 @@ const FGRO_SAYS: &[(&str, &str)] = &[
     ),
 ];
 
-/// What V8 says of code generation from strings, which `fgro` turns off.
+/// What V8 says of code generation from strings, which `gro` turns off.
 const CODE_GENERATION: &str = "Code generation from strings disallowed for this context";
 
-/// Closed sources Deno has only behind an `unstable` flag, as each is shown, and `fgro`
+/// Closed sources Deno has only behind an `unstable` flag, as each is shown, and `gro`
 /// not at all: the driver's entry for it is skipped, and stays for the Deno form of the
 /// wrapper. The `zap` binary's `config_sandbox_cli` test shows a working directory's
 /// `deno.json` listing the flag doesn't bring it back.
@@ -436,8 +436,8 @@ fn declared_text(config: &zap_types::schema::ZapConfig) -> &str {
 /// config catches each refusal and declares what it said.
 #[tokio::test]
 async fn every_closed_ambient_source_throws_naming_itself() {
-    if !fgro_available() {
-        eprintln!("skipping every_closed_ambient_source_throws_naming_itself: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping every_closed_ambient_source_throws_naming_itself: ZAP_GRO not set");
         return;
     }
     let mut sources = String::new();
@@ -474,9 +474,9 @@ export default (zap) => {{
     let said: Vec<String> = serde_json::from_str(declared_text(&config)).unwrap();
     assert_eq!(said.len(), CLOSED_SOURCES.len());
     for ((expression, name, why), said) in CLOSED_SOURCES.iter().zip(&said) {
-        let expected = FGRO_SAYS
+        let expected = GRO_SAYS
             .iter()
-            .find(|(fgro_expression, _)| fgro_expression == expression)
+            .find(|(gro_expression, _)| gro_expression == expression)
             .map_or_else(
                 || format!("zap config eval: {name} {why}"),
                 |(_, said)| (*said).to_owned(),
@@ -546,8 +546,8 @@ fn every_closed_source_has_a_row() {
 /// evaluation fails, with the refusal in what it prints.
 #[tokio::test]
 async fn an_ambient_read_fails_the_evaluation() {
-    if !fgro_available() {
-        eprintln!("skipping an_ambient_read_fails_the_evaluation: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping an_ambient_read_fails_the_evaluation: ZAP_GRO not set");
         return;
     }
     for (read, said) in [
@@ -581,8 +581,8 @@ async fn an_ambient_read_fails_the_evaluation() {
 /// its target and a registry never calls back, so neither shows what was collected.
 #[tokio::test]
 async fn what_the_runtime_reads_for_itself_is_not_refused() {
-    if !fgro_available() {
-        eprintln!("skipping what_the_runtime_reads_for_itself_is_not_refused: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping what_the_runtime_reads_for_itself_is_not_refused: ZAP_GRO not set");
         return;
     }
     let dir = scratch::tempdir().unwrap();
@@ -636,13 +636,11 @@ export default (zap) => {
 }
 
 /// A config evaluates jitless, so WebAssembly is absent: one that uses it fails, and
-/// the hint is zap's — `fgro`'s names its own `--jit` flag, which zap doesn't pass.
+/// the hint is zap's — `gro`'s names its own `--jit` flag, which zap doesn't pass.
 #[tokio::test]
-async fn webassembly_is_absent_and_the_hint_names_no_fgro_flag() {
-    if !fgro_available() {
-        eprintln!(
-            "skipping webassembly_is_absent_and_the_hint_names_no_fgro_flag: ZAP_FGRO not set"
-        );
+async fn webassembly_is_absent_and_the_hint_names_no_gro_flag() {
+    if !gro_available() {
+        eprintln!("skipping webassembly_is_absent_and_the_hint_names_no_gro_flag: ZAP_GRO not set");
         return;
     }
     let dir = scratch::tempdir().unwrap();
@@ -665,12 +663,12 @@ async fn webassembly_is_absent_and_the_hint_names_no_fgro_flag() {
     assert!(!rendered.contains("--jit"), "{rendered}");
 }
 
-/// A config that allocates past `fgro`'s memory cap outside the heap — a 2 GiB
-/// `ArrayBuffer` — fails as `memory`, and the hint is zap's: the cap is `fgro`'s.
+/// A config that allocates past `gro`'s memory cap outside the heap — a 2 GiB
+/// `ArrayBuffer` — fails as `memory`, and the hint is zap's: the cap is `gro`'s.
 #[tokio::test]
 async fn a_config_past_the_memory_cap_fails_with_zap_s_hint() {
-    if !fgro_available() {
-        eprintln!("skipping a_config_past_the_memory_cap_fails_with_zap_s_hint: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping a_config_past_the_memory_cap_fails_with_zap_s_hint: ZAP_GRO not set");
         return;
     }
     let dir = scratch::tempdir().unwrap();
@@ -687,7 +685,7 @@ async fn a_config_past_the_memory_cap_fails_with_zap_s_hint() {
     let rendered = error.render();
     assert!(
         rendered.contains(" (memory): ")
-            && rendered.contains("\nfgro caps an eval's process memory"),
+            && rendered.contains("\ngro caps an eval's process memory"),
         "{rendered}"
     );
 }
@@ -697,8 +695,8 @@ async fn a_config_past_the_memory_cap_fails_with_zap_s_hint() {
 /// clock — prints without one.
 #[tokio::test]
 async fn nothing_a_config_prints_corrupts_the_declaration() {
-    if !fgro_available() {
-        eprintln!("skipping nothing_a_config_prints_corrupts_the_declaration: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping nothing_a_config_prints_corrupts_the_declaration: ZAP_GRO not set");
         return;
     }
     let dir = scratch::tempdir().unwrap();
@@ -732,8 +730,8 @@ export default (zap) => {
 /// formats as `en-US`.
 #[tokio::test]
 async fn pure_code_evaluates() {
-    if !fgro_available() {
-        eprintln!("skipping pure_code_evaluates: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping pure_code_evaluates: ZAP_GRO not set");
         return;
     }
     let dir = scratch::tempdir().unwrap();
@@ -820,13 +818,13 @@ export default (zap) => {
     );
 }
 
-/// A config that throws is reported in `fgro`'s words, uncoloured, and what the config
+/// A config that throws is reported in `gro`'s words, uncoloured, and what the config
 /// put in its message — an escape sequence, a carriage return, a line of its own —
 /// prints escaped, under the `error:` it belongs to.
 #[tokio::test]
 async fn a_throwing_configs_error_renders_without_colour_and_escaped() {
-    if !fgro_available() {
-        eprintln!("skipping a_throwing_configs_error_renders: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping a_throwing_configs_error_renders: ZAP_GRO not set");
         return;
     }
     let dir = scratch::tempdir().unwrap();
@@ -865,8 +863,8 @@ export default (zap) => {
 
 #[tokio::test]
 async fn rejects_missing_default_export() {
-    if !fgro_available() {
-        eprintln!("skipping rejects_missing_default_export: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping rejects_missing_default_export: ZAP_GRO not set");
         return;
     }
     let failure = eval_failure("export const x = 1;\n").await;
@@ -880,8 +878,8 @@ async fn rejects_missing_default_export() {
 
 #[tokio::test]
 async fn missing_config_is_a_clear_error() {
-    if !fgro_available() {
-        eprintln!("skipping missing_config_is_a_clear_error: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping missing_config_is_a_clear_error: ZAP_GRO not set");
         return;
     }
     // Canonicalize fails before anything is pinned or spawned.
@@ -891,8 +889,8 @@ async fn missing_config_is_a_clear_error() {
 
 #[tokio::test]
 async fn allows_new_date_with_an_explicit_argument() {
-    if !fgro_available() {
-        eprintln!("skipping allows_new_date_with_an_explicit_argument: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping allows_new_date_with_an_explicit_argument: ZAP_GRO not set");
         return;
     }
     // `new Date(0)` is deterministic (fixed input) and must stay allowed — only
@@ -914,8 +912,8 @@ export default (zap) => {
 
 #[tokio::test]
 async fn console_log_does_not_corrupt_output() {
-    if !fgro_available() {
-        eprintln!("skipping console_log_does_not_corrupt_output: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping console_log_does_not_corrupt_output: ZAP_GRO not set");
         return;
     }
     // A stray `console.log` in a config must land on stderr, not prepend text to
@@ -955,9 +953,9 @@ fn tamper_cached_value(zap_home: &Path, config_path: &Path) {
 
 #[tokio::test]
 async fn skip_mode_serves_the_cached_config_without_re_evaling() {
-    if !fgro_available() {
+    if !gro_available() {
         eprintln!(
-            "skipping skip_mode_serves_the_cached_config_without_re_evaling: ZAP_FGRO not set"
+            "skipping skip_mode_serves_the_cached_config_without_re_evaling: ZAP_GRO not set"
         );
         return;
     }
@@ -1007,8 +1005,8 @@ export default (zap) => {
 
 #[tokio::test]
 async fn shadow_mode_re_evals_and_ignores_the_cached_value() {
-    if !fgro_available() {
-        eprintln!("skipping shadow_mode_re_evals_and_ignores_the_cached_value: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping shadow_mode_re_evals_and_ignores_the_cached_value: ZAP_GRO not set");
         return;
     }
     let dir = scratch::tempdir().unwrap();
@@ -1054,14 +1052,14 @@ export default (zap) => {
 /// moves no recorded hash. `Skip` serves the value the old target produced; `Shadow`
 /// evaluates fresh and flags the mismatch — the case that keeps `Skip` opt-in.
 ///
-/// This asserts a known gap, not a property to keep: once `fgro`'s graph dump records
+/// This asserts a known gap, not a property to keep: once `gro`'s graph dump records
 /// the links a resolution traversed and the manifest captures them, the stale serve
 /// below fails by design. Then flip the test to assert that `Skip` misses.
 #[tokio::test]
 async fn shadow_flags_a_retargeted_link_that_skip_serves_stale() {
-    if !fgro_available() {
+    if !gro_available() {
         eprintln!(
-            "skipping shadow_flags_a_retargeted_link_that_skip_serves_stale: ZAP_FGRO not set"
+            "skipping shadow_flags_a_retargeted_link_that_skip_serves_stale: ZAP_GRO not set"
         );
         return;
     }
@@ -1117,10 +1115,8 @@ async fn shadow_flags_a_retargeted_link_that_skip_serves_stale() {
 /// runs and refuses the binary, rather than serving what an unpinned build computed.
 #[tokio::test]
 async fn skip_serves_nothing_when_the_lock_pins_another_build() {
-    if !fgro_available() {
-        eprintln!(
-            "skipping skip_serves_nothing_when_the_lock_pins_another_build: ZAP_FGRO not set"
-        );
+    if !gro_available() {
+        eprintln!("skipping skip_serves_nothing_when_the_lock_pins_another_build: ZAP_GRO not set");
         return;
     }
     let dir = scratch::tempdir().unwrap();
@@ -1151,7 +1147,7 @@ async fn skip_serves_nothing_when_the_lock_pins_another_build() {
     .unwrap();
     assert_eq!(hit.resources[0].id.0, "FROM_CACHE", "the same pin hits");
     let other = zap_types::scalar::ContentHash::new("c".repeat(64)).unwrap();
-    let repinned = zap_core::config::eval::PinnedFgro {
+    let repinned = zap_core::config::eval::PinnedGro {
         pin: &other,
         ..pinned()
     };
@@ -1164,14 +1160,14 @@ async fn skip_serves_nothing_when_the_lock_pins_another_build() {
     )
     .await
     .unwrap_err();
-    assert!(matches!(error, Error::FgroPinMismatch { .. }), "{error:?}");
+    assert!(matches!(error, Error::GroPinMismatch { .. }), "{error:?}");
 }
 
 /// An imported data module is an input: editing it is a miss, never served stale.
 #[tokio::test]
 async fn an_imported_data_module_is_captured() {
-    if !fgro_available() {
-        eprintln!("skipping an_imported_data_module_is_captured: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping an_imported_data_module_is_captured: ZAP_GRO not set");
         return;
     }
     let dir = scratch::tempdir().unwrap();
@@ -1213,9 +1209,9 @@ async fn an_imported_data_module_is_captured() {
 /// would be served stale as a hit.
 #[tokio::test]
 async fn a_symlinked_config_s_manifest_holds_the_files_that_ran() {
-    if !fgro_available() {
+    if !gro_available() {
         eprintln!(
-            "skipping a_symlinked_config_s_manifest_holds_the_files_that_ran: ZAP_FGRO not set"
+            "skipping a_symlinked_config_s_manifest_holds_the_files_that_ran: ZAP_GRO not set"
         );
         return;
     }
@@ -1274,8 +1270,8 @@ export default (zap) => {
 
 #[tokio::test]
 async fn bust_forces_a_fresh_eval_over_a_skip_hit() {
-    if !fgro_available() {
-        eprintln!("skipping bust_forces_a_fresh_eval_over_a_skip_hit: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping bust_forces_a_fresh_eval_over_a_skip_hit: ZAP_GRO not set");
         return;
     }
     let dir = scratch::tempdir().unwrap();
@@ -1342,7 +1338,7 @@ export default (zap) => {
 ";
 
 /// Assert a command left an L0 manifest behind — the observable proof it eval'd through
-/// the cache rather than running `fgro` on its own.
+/// the cache rather than running `gro` on its own.
 fn assert_warmed_l0(label: &str, zap_home: &Path, config_path: &Path) {
     let manifest = eval_cache_dir_for(zap_home, config_path).join("manifest.json");
     assert!(manifest.is_file(), "{label} did not warm the L0 cache");
@@ -1357,8 +1353,8 @@ fn assert_warmed_l0(label: &str, zap_home: &Path, config_path: &Path) {
 /// justifies `Shadow` as the default posture.
 #[tokio::test]
 async fn the_target_free_commands_eval_through_the_l0_cache() {
-    if !fgro_available() {
-        eprintln!("skipping the_target_free_commands_eval_through_the_l0_cache: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping the_target_free_commands_eval_through_the_l0_cache: ZAP_GRO not set");
         return;
     }
     // A fresh config dir + `~/.zap` per command, so each assertion is about that
@@ -1371,31 +1367,31 @@ async fn the_target_free_commands_eval_through_the_l0_cache() {
     };
 
     let (_dir, home, path) = fresh();
-    zap_core::commands::status::run_status_in(Some(home.path()), fgro(), &path)
+    zap_core::commands::status::run_status_in(Some(home.path()), gro(), &path)
         .await
         .unwrap();
     assert_warmed_l0("status", home.path(), &path);
 
     let (_dir, home, path) = fresh();
-    zap_core::commands::lock::run_lock_in(Some(home.path()), fgro(), &path)
+    zap_core::commands::lock::run_lock_in(Some(home.path()), gro(), &path)
         .await
         .unwrap();
     assert_warmed_l0("lock", home.path(), &path);
 
     let (_dir, home, path) = fresh();
-    zap_core::commands::lock::run_lock_check_in(Some(home.path()), fgro(), &path)
+    zap_core::commands::lock::run_lock_check_in(Some(home.path()), gro(), &path)
         .await
         .unwrap();
     assert_warmed_l0("lock --check", home.path(), &path);
 
     let (_dir, home, path) = fresh();
-    zap_core::commands::update::run_update_in(Some(home.path()), fgro(), &path, &[])
+    zap_core::commands::update::run_update_in(Some(home.path()), gro(), &path, &[])
         .await
         .unwrap();
     assert_warmed_l0("update", home.path(), &path);
 
     let (_dir, home, path) = fresh();
-    zap_core::commands::run_config_validate_in(Some(home.path()), fgro(), &path)
+    zap_core::commands::run_config_validate_in(Some(home.path()), gro(), &path)
         .await
         .unwrap();
     assert_warmed_l0("config validate", home.path(), &path);
@@ -1413,45 +1409,42 @@ async fn every_command_core(path: &Path) -> Vec<(&'static str, Result<(), Error>
     let mut results = Vec::new();
     let h = home();
     let h = Some(h.path());
-    results.push(("status", run_status_in(h, fgro(), path).await.map(drop)));
+    results.push(("status", run_status_in(h, gro(), path).await.map(drop)));
     let h = home();
     let h = Some(h.path());
-    results.push(("lock", lock::run_lock_in(h, fgro(), path).await.map(drop)));
+    results.push(("lock", lock::run_lock_in(h, gro(), path).await.map(drop)));
     let h = home();
     let h = Some(h.path());
     results.push((
         "lock --check",
-        lock::run_lock_check_in(h, fgro(), path).await.map(drop),
+        lock::run_lock_check_in(h, gro(), path).await.map(drop),
     ));
     let h = home();
     let h = Some(h.path());
-    results.push((
-        "update",
-        run_update_in(h, fgro(), path, &[]).await.map(drop),
-    ));
+    results.push(("update", run_update_in(h, gro(), path, &[]).await.map(drop)));
     let h = home();
     let h = Some(h.path());
     results.push((
         "config validate",
-        run_config_validate_in(h, fgro(), path).await.map(drop),
+        run_config_validate_in(h, gro(), path).await.map(drop),
     ));
     let h = home();
     let h = Some(h.path());
     results.push((
         "detect",
-        run_detect_in(h, fgro(), path, false, false).await.map(drop),
+        run_detect_in(h, gro(), path, false, false).await.map(drop),
     ));
     let h = home();
     let h = Some(h.path());
     results.push((
         "plan",
-        run_plan_in(h, fgro(), path, false, false).await.map(drop),
+        run_plan_in(h, gro(), path, false, false).await.map(drop),
     ));
     let h = home();
     let h = Some(h.path());
     results.push((
         "apply",
-        run_apply_in(h, fgro(), path, ApplyOptions::default())
+        run_apply_in(h, gro(), path, ApplyOptions::default())
             .await
             .map(drop),
     ));
@@ -1459,7 +1452,7 @@ async fn every_command_core(path: &Path) -> Vec<(&'static str, Result<(), Error>
     let h = Some(h.path());
     results.push((
         "deploy",
-        run_deploy_in(h, fgro(), path, &DeployOptions::default())
+        run_deploy_in(h, gro(), path, &DeployOptions::default())
             .await
             .map(drop),
     ));
@@ -1472,8 +1465,8 @@ async fn every_command_core(path: &Path) -> Vec<(&'static str, Result<(), Error>
 /// read from the machine.
 #[tokio::test]
 async fn every_command_core_runs_both_config_gates() {
-    if !fgro_available() {
-        eprintln!("skipping every_command_core_runs_both_config_gates: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping every_command_core_runs_both_config_gates: ZAP_GRO not set");
         return;
     }
     // A fetch credential is a secret whatever `unmask` says: the secret gate refuses it.
@@ -1560,8 +1553,8 @@ async fn eval_failure(body: &str) -> String {
 )]
 #[tokio::test]
 async fn the_builder_converts_references_to_their_wire_form() {
-    if !fgro_available() {
-        eprintln!("skipping the builder conversion test: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping the builder conversion test: ZAP_GRO not set");
         return;
     }
     let wire = wire_of(
@@ -1626,8 +1619,8 @@ export default (zap) => {
 /// one.
 #[tokio::test]
 async fn the_builder_refuses_a_damaged_or_misplaced_marker() {
-    if !fgro_available() {
-        eprintln!("skipping the damaged-marker test: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping the damaged-marker test: ZAP_GRO not set");
         return;
     }
     let config = |resource: &str| {
@@ -1723,8 +1716,8 @@ async fn the_builder_refuses_a_damaged_or_misplaced_marker() {
 /// with anything else — a reference in place of a name included.
 #[tokio::test]
 async fn the_builder_validates_names_when_called() {
-    if !fgro_available() {
-        eprintln!("skipping the name-validation test: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping the name-validation test: ZAP_GRO not set");
         return;
     }
     for (call, expected) in [
@@ -1785,8 +1778,8 @@ async fn the_builder_validates_names_when_called() {
 /// resource, the field, and why — the whole message a command prints.
 #[tokio::test]
 async fn a_reference_in_a_field_that_takes_none_fails_the_eval_by_name() {
-    if !fgro_available() {
-        eprintln!("skipping the misplaced-reference test: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping the misplaced-reference test: ZAP_GRO not set");
         return;
     }
     let dir = scratch::tempdir().unwrap();
@@ -1834,8 +1827,8 @@ export default (zap) => {
 /// parse with the field named, exit 2.
 #[tokio::test]
 async fn a_config_written_in_a_shape_the_schema_does_not_have_is_rejected() {
-    if !fgro_available() {
-        eprintln!("skipping the config-shape test: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping the config-shape test: ZAP_GRO not set");
         return;
     }
     let dir = scratch::tempdir().unwrap();
@@ -1894,8 +1887,8 @@ async fn a_config_written_in_a_shape_the_schema_does_not_have_is_rejected() {
 /// that holds a line break can't add a finding to the list.
 #[tokio::test]
 async fn a_misplaced_reference_finding_escapes_the_names_it_holds() {
-    if !fgro_available() {
-        eprintln!("skipping the escaped-finding test: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping the escaped-finding test: ZAP_GRO not set");
         return;
     }
     let dir = scratch::tempdir().unwrap();
@@ -1938,8 +1931,8 @@ export default (zap) => {
 /// recipe's result converts as a config's own reference would.
 #[tokio::test]
 async fn env_ref_and_zap_env_return_the_same_string() {
-    if !fgro_available() {
-        eprintln!("skipping the env_ref parity test: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping the env_ref parity test: ZAP_GRO not set");
         return;
     }
     let wire = wire_of(
@@ -1989,8 +1982,8 @@ export default (zap) => {
 /// for, and a rejection is the evaluation's error.
 #[tokio::test]
 async fn an_async_default_export_is_awaited() {
-    if !fgro_available() {
-        eprintln!("skipping an_async_default_export_is_awaited: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping an_async_default_export_is_awaited: ZAP_GRO not set");
         return;
     }
     for body in [
@@ -2032,8 +2025,8 @@ export default async (zap) => {
 /// when the config catches the error the call throws.
 #[tokio::test]
 async fn a_builder_call_after_the_declaration_was_read_fails_the_evaluation() {
-    if !fgro_available() {
-        eprintln!("skipping the late-builder-call test: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping the late-builder-call test: ZAP_GRO not set");
         return;
     }
     let late = |call: &str| {
@@ -2085,8 +2078,8 @@ async fn a_builder_call_after_the_declaration_was_read_fails_the_evaluation() {
 /// naming the method, never the first call replaced.
 #[tokio::test]
 async fn a_second_target_or_deploy_call_is_refused() {
-    if !fgro_available() {
-        eprintln!("skipping a_second_target_or_deploy_call_is_refused: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping a_second_target_or_deploy_call_is_refused: ZAP_GRO not set");
         return;
     }
     for (body, method) in [
@@ -2117,8 +2110,8 @@ async fn a_second_target_or_deploy_call_is_refused() {
 /// declares nothing.
 #[tokio::test]
 async fn a_kind_the_builder_lacks_is_not_a_function() {
-    if !fgro_available() {
-        eprintln!("skipping a_kind_the_builder_lacks_is_not_a_function: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping a_kind_the_builder_lacks_is_not_a_function: ZAP_GRO not set");
         return;
     }
     for method in ["repo", "container", "wormhole"] {
@@ -2138,8 +2131,8 @@ async fn a_kind_the_builder_lacks_is_not_a_function() {
 /// error naming it, in whichever order the calls come.
 #[tokio::test]
 async fn a_name_both_masked_and_unmasked_is_refused() {
-    if !fgro_available() {
-        eprintln!("skipping a_name_both_masked_and_unmasked_is_refused: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping a_name_both_masked_and_unmasked_is_refused: ZAP_GRO not set");
         return;
     }
     let config = |calls: &str| {
@@ -2168,8 +2161,8 @@ async fn a_name_both_masked_and_unmasked_is_refused() {
 /// option left out.
 #[tokio::test]
 async fn a_declared_value_json_cannot_spell_is_refused() {
-    if !fgro_available() {
-        eprintln!("skipping a_declared_value_json_cannot_spell_is_refused: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping a_declared_value_json_cannot_spell_is_refused: ZAP_GRO not set");
         return;
     }
     let config = |declaration: &str| {
@@ -2307,8 +2300,8 @@ async fn a_declared_value_json_cannot_spell_is_refused() {
 /// value that leads back to itself is refused.
 #[tokio::test]
 async fn an_array_placed_twice_is_declared_twice() {
-    if !fgro_available() {
-        eprintln!("skipping an_array_placed_twice_is_declared_twice: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping an_array_placed_twice_is_declared_twice: ZAP_GRO not set");
         return;
     }
     let wire = wire_of(
@@ -2338,8 +2331,8 @@ async fn an_array_placed_twice_is_declared_twice() {
 /// left out; a template variable's value is the one place it is data.
 #[tokio::test]
 async fn a_declared_null_fails_the_parse_by_name() {
-    if !fgro_available() {
-        eprintln!("skipping a_declared_null_fails_the_parse_by_name: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping a_declared_null_fails_the_parse_by_name: ZAP_GRO not set");
         return;
     }
     let dir = scratch::tempdir().unwrap();
@@ -2383,8 +2376,8 @@ async fn a_declared_null_fails_the_parse_by_name() {
 /// evaluated afresh, and the stale value is no error.
 #[tokio::test]
 async fn a_cached_value_the_parse_refuses_is_a_miss() {
-    if !fgro_available() {
-        eprintln!("skipping a_cached_value_the_parse_refuses_is_a_miss: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping a_cached_value_the_parse_refuses_is_a_miss: ZAP_GRO not set");
         return;
     }
     let dir = scratch::tempdir().unwrap();
@@ -2431,8 +2424,8 @@ export default (zap) => {
 /// each importing the impostor beside it.
 #[tokio::test]
 async fn the_config_evaluated_is_the_file_named_whatever_its_path_holds() {
-    if !fgro_available() {
-        eprintln!("skipping the config path test: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping the config path test: ZAP_GRO not set");
         return;
     }
     let dir = scratch::tempdir().unwrap();

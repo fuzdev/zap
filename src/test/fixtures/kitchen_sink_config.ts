@@ -10,7 +10,7 @@
  *   1. svelte-check / `gro typecheck` checks it against `ZapBuilder` here — a
  *      shape the types wrongly reject is a real finding (the types are too
  *      strict), not something to loosen away.
- *   2. The Rust `config_conformance` test evaluates it through `fgro eval` and
+ *   2. The Rust `config_conformance` test evaluates it through `gro eval` and
  *      parses the emitted JSON against `ZapConfig`, and asserts every
  *      `ResourceType` variant is present — so the hand-written TS types stay
  *      honest against the serde schema.

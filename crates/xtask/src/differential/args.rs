@@ -78,18 +78,18 @@ Options:
                        left without `ops` stops the next run before any revert
   --rebase             rebuild the base snapshot even if its hash is unchanged
                        (the hash covers `pristine`, the fixtures and what they
-                       import, the builder, the fgro build, the test CA, and the
+                       import, the builder, gro, the test CA, and the
                        distro's preparation)
   -h, --help           show this help
 
 Prerequisites:
   the libvirt VMs `alpine-zap` (192.168.122.10) and `debian-zap` (192.168.122.11),
   each with a `pristine` snapshot and an `ops` user with NOPASSWD sudo that your
-  SSH key reaches — see docs/testing.md. `ZAP_FGRO`, the absolute path of the
-  fgro build both binaries evaluate the fixtures with: each run is given it as
-  `--fgro`, the Debian VM a copy in the local bundle, and every staged config a
-  `zap.lock` pinning it. Both binaries must evaluate through fgro (one that takes
-  no `--fgro` is refused before a VM is touched). GNU `tar`
+  SSH key reaches — see docs/testing.md. `ZAP_GRO`, the absolute path of the
+  gro build both binaries evaluate the fixtures with: each run is given it as
+  `--gro`, the Debian VM a copy in the local bundle, and every staged config a
+  `zap.lock` pinning it. Both binaries must evaluate through gro (one that takes
+  no `--gro` is refused before a VM is touched). GNU `tar`
   and `gzip` (the served tarball), `ping` (waiting out a revert), and — the first
   time — `openssl`: what a guest fetches is served over https under a test CA made
   once and kept in ~/.cache/zap-differential/pki, which the fixtures install in each

@@ -3,11 +3,11 @@
  *
  * Where the Rust `config_conformance` test exercises `eval_config` in-process,
  * this shells out to the **built binary** to prove the whole path end to end:
- * binary → argh → `zap lock` pinning `fgro` → `fgro eval` → schema parse → exit
+ * binary → argh → `zap lock` pinning `gro` → `gro eval` → schema parse → exit
  * code. It is the integration counterpart to the typed-fixture round-trip.
  *
- * Skips cleanly (mirroring the Rust suite's gating) when `ZAP_FGRO` doesn't name an
- * `fgro` build or the `zap` binary isn't built — a green suite on a machine that
+ * Skips cleanly (mirroring the Rust suite's gating) when `ZAP_GRO` doesn't name a
+ * gro or the `zap` binary isn't built — a green suite on a machine that
  * hasn't built the Rust side, not a red one.
  */
 
@@ -25,12 +25,12 @@ import { nginx_site_core } from '#lib/recipe_nginx.ts';
 const repo_root = fileURLToPath(new URL('../../', import.meta.url));
 
 /**
- * Does `ZAP_FGRO` name an `fgro` build? The binary evaluates configs with it, and
+ * Does `ZAP_GRO` name a gro? The binary evaluates configs with it, and
  * reads it from the environment it inherits.
  */
-const fgro_available = (): boolean => {
-	const fgro = process.env.ZAP_FGRO;
-	return !!fgro && isAbsolute(fgro) && existsSync(fgro);
+const gro_available = (): boolean => {
+	const gro = process.env.ZAP_GRO;
+	return !!gro && isAbsolute(gro) && existsSync(gro);
 };
 
 /**
@@ -77,14 +77,14 @@ const run_zap = (
 const validate = (zap: string, config_path: string, zap_home: string) =>
 	run_zap(zap, ['config', 'validate', config_path], zap_home);
 
-/** A config that declares nothing, which `zap lock` evaluates to pin `fgro`. */
+/** A config that declares nothing, which `zap lock` evaluates to pin `gro`. */
 const EMPTY_CONFIG = `export default (zap) => {
 	zap.target({local: true});
 };
 `;
 
 /**
- * Make a fresh temp project (a `package.json`, which a config needs), pin `fgro` in
+ * Make a fresh temp project (a `package.json`, which a config needs), pin `gro` in
  * its lock with `zap lock` over an empty config, then write `body` as its `zap.ts`.
  * Returns the config's path, an isolated `ZAP_HOME` beside it, and a cleanup fn that
  * removes both.
@@ -114,8 +114,8 @@ const temp_config = (
  * nothing says so in its summary.
  */
 const runnable = ((): { zap: string } | null => {
-	const why = !fgro_available()
-		? 'ZAP_FGRO not set'
+	const why = !gro_available()
+		? 'ZAP_GRO not set'
 		: zap_binary() === null
 			? 'zap binary not built (run `cargo build -p zap`)'
 			: null;

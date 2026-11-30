@@ -34,7 +34,7 @@
  * hardening block assumes an unprivileged account, and root would make most of it moot.
  *
  * Recipes are imported at config eval time inside zap's sandboxed config eval
- * (`fgro eval`), which has no network, no writes, and no environment, and where
+ * (`gro eval`), which has no network, no writes, and no environment, and where
  * the clock and randomness throw. This module is therefore a **pure function**: it only assembles a
  * string from its arguments — no I/O, no clock, no randomness, no imports
  * beyond types. The output is deterministic for given inputs (stable ordering,

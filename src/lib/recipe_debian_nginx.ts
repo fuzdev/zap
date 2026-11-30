@@ -8,7 +8,7 @@
  * config isn't duplicated. The Alpine sibling is `recipe_alpine_nginx.ts`.
  *
  * Recipes are pure functions evaluated in zap's sandboxed config eval
- * (`fgro eval`: no I/O, clock, or randomness); the output is deterministic.
+ * (`gro eval`: no I/O, clock, or randomness); the output is deterministic.
  *
  * @module
  */

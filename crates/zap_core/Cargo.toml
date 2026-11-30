@@ -8,7 +8,7 @@ description = "zap convergence engine — IO over a pure plan (config eval, dete
 
 [dependencies]
 zap_types.workspace = true
-fuz_eval.workspace = true # the shared one-shot config-eval client of a pinned fgro eval (config/eval.rs)
+fuz_eval.workspace = true # the shared one-shot config-eval client of a pinned gro eval (config/eval.rs)
 thiserror.workspace = true
 tokio.workspace = true
 serde.workspace = true

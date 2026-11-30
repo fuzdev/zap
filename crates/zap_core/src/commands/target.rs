@@ -12,8 +12,8 @@ use zap_types::secrecy::{SecretReason, is_secret_var_name};
 use zap_types::text::Text;
 use zap_types::var_ref::{self};
 
-use crate::config::eval::PinnedFgro;
-use crate::config::fgro::{locked_pin, pin_cache_dir, require_fgro};
+use crate::config::eval::PinnedGro;
+use crate::config::gro::{locked_pin, pin_cache_dir, require_gro};
 use crate::config::{eval_cached, mode_from_env};
 use crate::connection::{Connection, SshConnection};
 use crate::error::{Error, Result};
@@ -28,7 +28,7 @@ use super::validate_config_structure;
 /// `ssh` subprocess) for a remote one. The shared front half of `plan` / `detect` /
 /// `apply`. Connectivity is verified later, by `detect_all`, before any probing.
 ///
-/// `fgro` is the operator's `fgro` binary (`--fgro`, else `ZAP_FGRO`), and the config's
+/// `gro` is the operator's gro (`--gro`, else `ZAP_GRO`), and the config's
 /// `zap.lock` holds the toolchain pin it must hash to; the lock is read before the eval
 /// ([`eval_pinned`]).
 ///
@@ -59,16 +59,16 @@ use super::validate_config_structure;
 pub(super) async fn eval_target(
     config_path: &Path,
     zap_home: Option<&Path>,
-    fgro: Option<&Path>,
+    gro: Option<&Path>,
     bust: bool,
     bootstrap: bool,
 ) -> Result<(ZapConfig, Connection, SecretMasker)> {
-    let config = eval_pinned(zap_home, fgro, config_path, PinFrom::Lock, bust).await?;
+    let config = eval_pinned(zap_home, gro, config_path, PinFrom::Lock, bust).await?;
     let (conn, masker) = bind_target(&config, bootstrap)?;
     Ok((config, conn, masker))
 }
 
-/// Which toolchain pin an eval holds the `fgro` binary to.
+/// Which toolchain pin an eval holds gro to.
 #[derive(Debug, Clone, Copy)]
 pub(super) enum PinFrom<'a> {
     /// The config's `zap.lock` ([`locked_pin`]): every command but `zap lock`.
@@ -78,28 +78,28 @@ pub(super) enum PinFrom<'a> {
     Given(&'a ContentHash),
 }
 
-/// Evaluate `config_path` through the L0 cache with the operator's `fgro`, held to its
+/// Evaluate `config_path` through the L0 cache with the operator's `gro`, held to its
 /// pin: the one eval both seams share.
 ///
 /// The config's state is claimed first ([`claim_state`]), then the config is found
-/// ([`require_config`]), then the `fgro` setting and the pin are read — a missing
+/// ([`require_config`]), then the `gro` setting and the pin are read — a missing
 /// config before either, and a missing setting before a missing pin, since `zap lock`
 /// needs the setting to pin one.
 ///
 /// # Errors
-/// [`Error::ConfigNotFound`] with no config at `config_path`; [`Error::FgroUnset`] with
-/// no `fgro`; [`Error::ToolchainUnpinned`] (or the lock's read error) for
+/// [`Error::ConfigNotFound`] with no config at `config_path`; [`Error::GroUnset`] with
+/// no `gro`; [`Error::ToolchainUnpinned`] (or the lock's read error) for
 /// [`PinFrom::Lock`] with no pin; the eval's errors.
 async fn eval_pinned(
     zap_home: Option<&Path>,
-    fgro: Option<&Path>,
+    gro: Option<&Path>,
     config_path: &Path,
     pin: PinFrom<'_>,
     bust: bool,
 ) -> Result<ZapConfig> {
     claim_state(zap_home, config_path)?;
     require_config(config_path)?;
-    let path = require_fgro(fgro)?;
+    let path = require_gro(gro)?;
     let locked;
     let pin = match pin {
         PinFrom::Lock => {
@@ -109,12 +109,12 @@ async fn eval_pinned(
         PinFrom::Given(pin) => pin,
     };
     let pin_cache = pin_cache_dir(zap_home);
-    let fgro = PinnedFgro {
+    let gro = PinnedGro {
         path,
         pin,
         pin_cache: pin_cache.as_deref(),
     };
-    eval_cached(zap_home, config_path, fgro, mode_from_env(), bust).await
+    eval_cached(zap_home, config_path, gro, mode_from_env(), bust).await
 }
 
 /// Refuse a config that isn't there, as the eval would ([`Error::ConfigNotFound`]), before
@@ -240,15 +240,15 @@ fn config_gates(config: &ZapConfig) -> Result<SecretMasker> {
 /// every verb, so it is rejected uniformly rather than only where a leak could surface.
 ///
 /// # Errors
-/// Propagates config-eval failures — no `fgro`, no pin or a binary that isn't it, a
+/// Propagates config-eval failures — no `gro`, no pin or a binary that isn't it, a
 /// throwing config, or JSON that doesn't match the schema — and the two `config_gates`.
 pub(super) async fn eval_untargeted(
     zap_home: Option<&Path>,
-    fgro: Option<&Path>,
+    gro: Option<&Path>,
     config_path: &Path,
     pin: PinFrom<'_>,
 ) -> Result<(ZapConfig, SecretMasker)> {
-    let config = eval_pinned(zap_home, fgro, config_path, pin, false).await?;
+    let config = eval_pinned(zap_home, gro, config_path, pin, false).await?;
     let masker = config_gates(&config)?;
     Ok((config, masker))
 }

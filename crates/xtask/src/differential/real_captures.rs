@@ -24,7 +24,7 @@
 //! `testdata/real/recapture.sh` remakes every `new` capture but
 //! `tracked.new.zap.lock`; rerun it when the renderer's output changes. The `old`
 //! captures are frozen: their zap evaluated configs with Deno, and the script drives
-//! only a zap that evaluates through `fgro`.
+//! only a zap that evaluates through `gro`.
 
 use super::audit::compare_locks;
 use super::compare::{Level, Observed, compare, project, project_stderr};

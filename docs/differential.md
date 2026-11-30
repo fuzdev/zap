@@ -47,7 +47,7 @@ expected lane.
 
 The result is snapshotted as `differential-base` and reused until a hash of its
 inputs changes (the `pristine` snapshot, the fixtures, the `src/lib` modules,
-the distro's preparation, the test CA, the builder, and the `fgro` build). `--rebase` forces a
+the distro's preparation, the test CA, the builder, and gro). `--rebase` forces a
 rebuild.
 
 **2. Scenarios.** For each scenario, the harness reverts to the base and puts
@@ -96,8 +96,8 @@ are compared: a different version, toolchain pin, or entry pin is an `ERROR`;
 the same pins with a different `config_hash` are a divergence under
 `--compare exact` and only reported under `--compare semantic`.
 
-**6. Local suite** (Debian only). Both binaries, and the `fgro` build, are
-copied to the VM and run there as `ops`, with `--fgro`, against a `local: true`
+**6. Local suite** (Debian only). Both binaries, and gro, are
+copied to the VM and run there as `ops`, with `--gro`, against a `local: true`
 fixture (`debian-local/zap.ts`), covering
 the local connection's native reads and its `sudo` fallback.
 
@@ -214,19 +214,19 @@ virsh -c qemu:///system snapshot-revert <domain> differential-base
 
 - Both VMs from [testing.md](./testing.md), each with a `pristine` snapshot and your key in
   `ops`'s `authorized_keys`.
-- `ZAP_FGRO`, the absolute path of the `fgro` build both binaries evaluate the
-  fixtures with. Each run is given it as `--fgro`; each staged config, and the
+- `ZAP_GRO`, the absolute path of the gro both binaries evaluate the
+  fixtures with. Each run is given it as `--gro`; each staged config, and the
   local bundle's, starts beside a `zap.lock` pinning it, generated from that
-  binary rather than checked in, since an `fgro` build names one machine's
+  file rather than checked in, since a build of gro names one machine's
   bytes; and the local bundle carries a copy to the Debian VM, whose kernel
-  must hold `fgro`'s sandbox (Landlock ABI 6 or later).
+  must hold `gro`'s sandbox (Landlock ABI 6 or later).
 - GNU `tar` and `gzip`, and `ping`.
 - `openssl` on `PATH`, the first time, to make the test CA.
 - The libvirt `default` network active, and guests able to reach a TCP port on
   its gateway address ([the firewall note](./testing.md#gotchas) applies to this too).
-- An oracle that evaluates through `fgro` (it takes `--fgro`), and keeps its SSH
+- An oracle that evaluates through `gro` (it takes `--gro`), and keeps its SSH
   control socket under its `ZAP_HOME`, as the working tree does. The harness
-  checks both before it starts a VM: a `zap` build that predates `fgro` can't read the
+  checks both before it starts a VM: a `zap` build that takes no `--gro` can't read the
   staged locks.
 - No root: your user in the `libvirt` group
   ([Prerequisites](./testing.md#prerequisites)).

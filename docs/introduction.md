@@ -19,7 +19,7 @@ machine itself, read fresh on every run, so a change someone made by hand shows
 up in the plan.
 
 Zap is a Rust binary that works over SSH or on the machine it runs on, with no
-agent on the host and no server. It evaluates your `zap.ts` with `fgro`, Gro's
+agent on the host and no server. It evaluates your `zap.ts` with `gro`, Gro's
 sandboxed JS runtime ([install.md](./install.md)).
 
 ## Who it's for

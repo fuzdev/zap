@@ -21,7 +21,7 @@
  * which matters for file ownership in the config, not for this server-block text.
  *
  * Recipes are pure functions evaluated in zap's sandboxed config eval
- * (`fgro eval`: no I/O, clock, or randomness); the output is deterministic.
+ * (`gro eval`: no I/O, clock, or randomness); the output is deterministic.
  *
  * @module
  */

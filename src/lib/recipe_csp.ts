@@ -25,7 +25,7 @@
  * endpoint as the zap template placeholder `wss://{{domain}}`, substituted at
  * apply time alongside the rest of the site config.
  *
- * Recipes are imported at config eval time inside `fgro eval`'s sandbox,
+ * Recipes are imported at config eval time inside `gro eval`'s sandbox,
  * which has no network, no writes, and no environment, and where the clock and
  * randomness throw. This module is therefore a **pure function**: it only assembles a
  * string from its arguments — no I/O, no clock, no randomness, no imports beyond

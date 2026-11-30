@@ -4,7 +4,7 @@
 //! (construct a config + an in-memory last-run report, assert the join, the exit code,
 //! and the render). The end-to-end tests exercise `run_detect_in` → `run_status_in` with
 //! `~/.zap` pointed at a tempdir (injected, not via `ZAP_HOME` — `set_var` is `unsafe`,
-//! forbidden workspace-wide) and so need `fgro`; they skip cleanly without `ZAP_FGRO`.
+//! forbidden workspace-wide) and so need `gro`; they skip cleanly without `ZAP_GRO`.
 
 #![expect(
     clippy::unwrap_used,
@@ -17,7 +17,7 @@ mod scratch;
 
 use std::path::Path;
 
-use common::{fgro, fgro_available};
+use common::{gro, gro_available};
 use zap_core::commands::status::{
     Standing, StatusReport, build_status_report, render_status, run_status_in,
 };
@@ -731,8 +731,8 @@ export default (zap) => {{
 /// recorded, the command, and an unchanged config.
 #[tokio::test]
 async fn status_reads_the_last_run_detect_wrote() {
-    if !fgro_available() {
-        eprintln!("skipping status_reads_the_last_run_detect_wrote: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping status_reads_the_last_run_detect_wrote: ZAP_GRO not set");
         return;
     }
     let proj = scratch::tempdir().unwrap();
@@ -740,22 +740,16 @@ async fn status_reads_the_last_run_detect_wrote() {
     let home = scratch::tempdir().unwrap();
 
     // Nothing run yet.
-    let before = run_status_in(Some(home.path()), fgro(), &config_path)
+    let before = run_status_in(Some(home.path()), gro(), &config_path)
         .await
         .unwrap();
     assert!(before.last_run.is_none());
     assert_eq!(before.exit_code(), 1);
 
-    zap_core::commands::detect::run_detect_in(
-        Some(home.path()),
-        fgro(),
-        &config_path,
-        false,
-        false,
-    )
-    .await
-    .unwrap();
-    let report = run_status_in(Some(home.path()), fgro(), &config_path)
+    zap_core::commands::detect::run_detect_in(Some(home.path()), gro(), &config_path, false, false)
+        .await
+        .unwrap();
+    let report = run_status_in(Some(home.path()), gro(), &config_path)
         .await
         .unwrap();
     assert_eq!(report.host.as_deref(), Some("local"));
@@ -778,8 +772,8 @@ async fn status_reads_the_last_run_detect_wrote() {
 /// a per-host entry map beside it — reads as no last run, never as verdicts.
 #[tokio::test]
 async fn a_report_of_another_version_reads_as_no_last_run() {
-    if !fgro_available() {
-        eprintln!("skipping a_report_of_another_version_reads_as_no_last_run: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping a_report_of_another_version_reads_as_no_last_run: ZAP_GRO not set");
         return;
     }
     let proj = scratch::tempdir().unwrap();
@@ -811,7 +805,7 @@ async fn a_report_of_another_version_reads_as_no_last_run() {
     )
     .unwrap();
 
-    let report = run_status_in(Some(home.path()), fgro(), &config_path)
+    let report = run_status_in(Some(home.path()), gro(), &config_path)
         .await
         .unwrap();
     assert!(report.last_run.is_none());
@@ -825,7 +819,7 @@ async fn a_report_of_another_version_reads_as_no_last_run() {
     // The same file at the current version is read.
     future["version"] = serde_json::json!(LAST_RUN_VERSION);
     std::fs::write(&path, serde_json::to_vec(&future).unwrap()).unwrap();
-    let report = run_status_in(Some(home.path()), fgro(), &config_path)
+    let report = run_status_in(Some(home.path()), gro(), &config_path)
         .await
         .unwrap();
     assert!(report.last_run.is_some());

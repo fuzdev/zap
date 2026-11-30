@@ -1,6 +1,6 @@
 //! `zap lock` (re-baseline) and `zap lock --check` (pure config↔lock consistency).
 //!
-//! `zap lock` pins the toolchain — the blake3 of the `fgro` binary it evaluates the
+//! `zap lock` pins the toolchain — the blake3 of the gro it evaluates the
 //! config with — then re-resolves every eligible resource from upstream and rewrites
 //! `zap.lock` from scratch — the explicit re-baseline / post-edit reset. It is the one
 //! command that evaluates with a binary the lock doesn't already pin: it re-pins
@@ -12,7 +12,7 @@
 //! pins resolve before anything is written.
 //!
 //! `zap lock --check` is the CI gate — **no network, no detection**. It first holds the
-//! `fgro` binary to the lock's toolchain pin: a lock with no pin refuses
+//! `gro` to the lock's toolchain pin: a lock with no pin refuses
 //! ([`Error::ToolchainUnpinned`]), and a binary that doesn't hash to the pin is
 //! reported as a stale pin (exit 1) without evaluating the config, whose entries then
 //! go unchecked. Otherwise it evals the config and loads the lock, then renders the
@@ -36,7 +36,7 @@ use zap_types::scalar::ContentHash;
 use zap_types::schema::{Resource, ZapConfig};
 
 use super::{PinFrom, eval_untargeted, masking_errors};
-use crate::config::fgro::{current_pin, locked_pin, pin_cache_dir, require_fgro};
+use crate::config::gro::{current_pin, locked_pin, pin_cache_dir, require_gro};
 use crate::error::{Error, Result};
 use crate::escape::{escape_join, escape_line};
 use crate::home::zap_home_default;
@@ -70,7 +70,7 @@ impl super::Delivered for LockReport {
 pub struct LockReport {
     /// The lock path written.
     pub path: String,
-    /// The `fgro` build pinned: the blake3 of the binary the config was evaluated with.
+    /// `gro` pinned: the blake3 of the binary the config was evaluated with.
     pub toolchain: ContentHash,
     /// The pin the lock held before, when it held another: the evaluator moved.
     pub previous_toolchain: Option<ContentHash>,
@@ -86,8 +86,8 @@ pub struct LockReport {
 /// # Errors
 /// Propagates config-eval / secret-validation / resolve / write failures. Resolution
 /// is all-or-nothing — a single failure aborts before any write (no partial lock).
-pub async fn run_lock(config_path: &Path, fgro: Option<&Path>) -> Result<LockReport> {
-    run_lock_in(zap_home_default()?.as_deref(), fgro, config_path).await
+pub async fn run_lock(config_path: &Path, gro: Option<&Path>) -> Result<LockReport> {
+    run_lock_in(zap_home_default()?.as_deref(), gro, config_path).await
 }
 
 /// `run_lock` with the `~/.zap` root injected (the hermetic test seam) — the
@@ -98,14 +98,14 @@ pub async fn run_lock(config_path: &Path, fgro: Option<&Path>) -> Result<LockRep
 /// content cache root).
 pub async fn run_lock_in(
     zap_home: Option<&Path>,
-    fgro: Option<&Path>,
+    gro: Option<&Path>,
     config_path: &Path,
 ) -> Result<LockReport> {
     // The pin is whatever the operator's binary hashes to now: `zap lock` is the
     // re-baseline, so a missing or stale pin is re-pinned, and the config is evaluated
     // with the binary it records.
     crate::lock::refuse_lock_named_config(config_path)?;
-    let pin = current_pin(require_fgro(fgro)?, pin_cache_dir(zap_home).as_deref()).await?;
+    let pin = current_pin(require_gro(gro)?, pin_cache_dir(zap_home).as_deref()).await?;
     // what the lock pinned before, to report a move. A lock that doesn't read is
     // rewritten whole, so it has no pin to report, except one from a newer zap:
     // rewriting that would downgrade it, so it refuses as every command does.
@@ -114,16 +114,16 @@ pub async fn run_lock_in(
         read => read.ok().flatten(),
     }
     .and_then(|lock| lock.toolchain)
-    .map(|toolchain| toolchain.fgro_blake3)
+    .map(|toolchain| toolchain.gro_blake3)
     .filter(|previous| *previous != pin);
     // The ledger is written from this eval, so it's worth being explicit that a cached
     // config is trusted here as much as anywhere: a hit re-validates the whole manifest
-    // (module bytes, resolution files, driver, fgro build) on lookup, so it is the
+    // (module bytes, resolution files, driver, gro build) on lookup, so it is the
     // same config a fresh eval would produce — the argument `apply` already stakes a
     // wetrun on. The default `Shadow` posture re-evals regardless; only an operator who
     // set `ZAP_EVAL_CACHE=skip` takes the manifest at its word.
     let (config, masker) =
-        eval_untargeted(zap_home, fgro, config_path, PinFrom::Given(&pin)).await?;
+        eval_untargeted(zap_home, gro, config_path, PinFrom::Given(&pin)).await?;
     let mut report =
         masking_errors(&masker, lock_over(zap_home, config_path, &config, pin)).await?;
     report.previous_toolchain = previous;
@@ -145,7 +145,7 @@ async fn lock_over(
     let addressing = LockAddressing::of(config);
     let mut lock = ZapLock {
         toolchain: Some(Toolchain {
-            fgro_blake3: toolchain.clone(),
+            gro_blake3: toolchain.clone(),
         }),
         ..ZapLock::default()
     };
@@ -178,13 +178,13 @@ pub fn render_lock(report: &LockReport) -> String {
         Some(previous) => {
             let _ = writeln!(
                 out,
-                "pinned fgro {} (was {})",
+                "pinned gro {} (was {})",
                 report.toolchain.as_str(),
                 previous.as_str()
             );
         }
         None => {
-            let _ = writeln!(out, "pinned fgro {}", report.toolchain.as_str());
+            let _ = writeln!(out, "pinned gro {}", report.toolchain.as_str());
         }
     }
     if report.locked.is_empty() {
@@ -209,8 +209,8 @@ pub fn render_lock(report: &LockReport) -> String {
 ///
 /// # Errors
 /// Propagates config-eval / secret-validation / lock-read / hashing failures only.
-pub async fn run_lock_check(config_path: &Path, fgro: Option<&Path>) -> Result<LockCheckReport> {
-    run_lock_check_in(zap_home_default()?.as_deref(), fgro, config_path).await
+pub async fn run_lock_check(config_path: &Path, gro: Option<&Path>) -> Result<LockCheckReport> {
+    run_lock_check_in(zap_home_default()?.as_deref(), gro, config_path).await
 }
 
 /// `run_lock_check` with the `~/.zap` root injected — the L0 eval cache's root (the
@@ -221,20 +221,20 @@ pub async fn run_lock_check(config_path: &Path, fgro: Option<&Path>) -> Result<L
 /// Same as [`run_lock_check`].
 pub async fn run_lock_check_in(
     zap_home: Option<&Path>,
-    fgro: Option<&Path>,
+    gro: Option<&Path>,
     config_path: &Path,
 ) -> Result<LockCheckReport> {
     crate::lock::refuse_lock_named_config(config_path)?;
     super::target::require_config(config_path)?;
-    let fgro_path = require_fgro(fgro)?;
+    let gro_path = require_gro(gro)?;
     let pinned = locked_pin(config_path)?;
-    let current = current_pin(fgro_path, pin_cache_dir(zap_home).as_deref()).await?;
+    let current = current_pin(gro_path, pin_cache_dir(zap_home).as_deref()).await?;
     if current != pinned {
         // Not evaluated: only `zap lock` runs a config through a binary the lock
         // doesn't pin.
         return Ok(LockCheckReport {
             stale_toolchain: Some(StaleToolchain {
-                fgro: fgro_path.display().to_string(),
+                gro: gro_path.display().to_string(),
                 pinned,
                 current,
             }),
@@ -242,7 +242,7 @@ pub async fn run_lock_check_in(
         });
     }
     let (config, masker) =
-        eval_untargeted(zap_home, fgro, config_path, PinFrom::Given(&pinned)).await?;
+        eval_untargeted(zap_home, gro, config_path, PinFrom::Given(&pinned)).await?;
     let check = || {
         let lock = read_zap_lock(&lock_path_for(config_path))?.unwrap_or_default();
         Ok(LockCheckReport {
@@ -254,12 +254,12 @@ pub async fn run_lock_check_in(
     check().map_err(|error: Error| error.masked(&masker))
 }
 
-/// The `fgro` binary `lock --check` was given, when it doesn't hash to the lock's
+/// `gro` `lock --check` was given, when it doesn't hash to the lock's
 /// toolchain pin.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StaleToolchain {
     /// The binary's path, as the operator named it.
-    pub fgro: String,
+    pub gro: String,
     /// The lock's pin.
     pub pinned: ContentHash,
     /// What the binary hashes to.
@@ -269,7 +269,7 @@ pub struct StaleToolchain {
 /// Result of a `zap lock --check`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LockCheckReport {
-    /// The `fgro` binary, when it isn't the lock's toolchain pin: then the config was
+    /// `gro`, when it isn't the lock's toolchain pin: then the config was
     /// not evaluated, and [`standing`](Self::standing) is empty.
     pub stale_toolchain: Option<StaleToolchain>,
     /// The config's standing against its lock — the verdict.
@@ -318,10 +318,10 @@ pub fn render_lock_check(check: &LockCheckReport) -> String {
     if let Some(stale) = &check.stale_toolchain {
         let _ = writeln!(
             out,
-            "error: the toolchain pin is stale — fgro {} hashes to {}, the lock pins {}; \
-             run `zap lock` to pin it, or point --fgro at the pinned build (the config was \
+            "error: the toolchain pin is stale — gro {} hashes to {}, the lock pins {}; \
+             run `zap lock` to pin it, or point --gro at the pinned build (the config was \
              not evaluated, so its entries were not checked)",
-            escape_line(&stale.fgro),
+            escape_line(&stale.gro),
             stale.current.as_str(),
             stale.pinned.as_str()
         );
@@ -367,7 +367,7 @@ pub fn render_lock_check(check: &LockCheckReport) -> String {
 #[cfg(test)]
 mod tests {
     use super::{run_lock_check_in, run_lock_in};
-    use crate::commands::tests::{fgro, fgro_available};
+    use crate::commands::tests::{gro, gro_available};
     use crate::error::Error;
 
     const SECRET: &str = "hunter2-lock-value";
@@ -376,21 +376,21 @@ mod tests {
     /// A config that isn't there is said to be missing before the lock is asked for a
     /// toolchain pin it can't hold — by the eval every command but `zap lock` shares,
     /// and by `zap lock --check` — and only a config that is there is told to pin one.
-    /// No `fgro` runs: the named one doesn't exist.
+    /// No `gro` runs: the named one doesn't exist.
     #[tokio::test]
     async fn a_missing_config_is_refused_before_the_pin_is_read() {
         use crate::commands::target::{PinFrom, eval_untargeted};
 
         let dir = tempfile::tempdir().unwrap();
         let config = dir.path().join("zap.ts");
-        let fgro = std::path::Path::new("/nonexistent/fgro");
+        let gro = std::path::Path::new("/nonexistent/gro");
         let errors = async || {
             [
-                eval_untargeted(None, Some(fgro), &config, PinFrom::Lock)
+                eval_untargeted(None, Some(gro), &config, PinFrom::Lock)
                     .await
                     .map(drop)
                     .unwrap_err(),
-                run_lock_check_in(None, Some(fgro), &config)
+                run_lock_check_in(None, Some(gro), &config)
                     .await
                     .map(drop)
                     .unwrap_err(),
@@ -423,11 +423,11 @@ export default (zap) => {
 
     /// An error `lock` returns names a registered secret by its token — here the content
     /// cache's path, under a directory named by the value, with a file where the cache's
-    /// directory goes, so nothing is fetched. fgro-gated (config eval).
+    /// directory goes, so nothing is fetched. gro-gated (config eval).
     #[tokio::test]
     async fn a_lock_error_names_a_secret_by_token() {
-        if !fgro_available() {
-            eprintln!("skipping a_lock_error_names_a_secret_by_token: ZAP_FGRO not set");
+        if !gro_available() {
+            eprintln!("skipping a_lock_error_names_a_secret_by_token: ZAP_GRO not set");
             return;
         }
         let _env = crate::resolve::test_env::set(&[("ZAP_T_LOCK_SECRET", SECRET)]);
@@ -440,7 +440,7 @@ export default (zap) => {
         std::fs::write(home.join("cache").join("files"), "").unwrap();
         let written = std::fs::read(proj.path().join("zap.lock")).ok();
 
-        let error = run_lock_in(Some(&home), fgro(), &config_path)
+        let error = run_lock_in(Some(&home), gro(), &config_path)
             .await
             .unwrap_err();
         assert!(matches!(error, Error::CacheWrite { .. }), "{error:?}");
@@ -452,11 +452,11 @@ export default (zap) => {
     }
 
     /// `zap lock` refuses a lock from a newer zap instead of rewriting it at this
-    /// zap's version, and leaves it as it was. fgro-gated (the pin is hashed first).
+    /// zap's version, and leaves it as it was. gro-gated (the pin is hashed first).
     #[tokio::test]
     async fn lock_refuses_a_newer_lock_and_leaves_it() {
-        if !fgro_available() {
-            eprintln!("skipping lock_refuses_a_newer_lock_and_leaves_it: ZAP_FGRO not set");
+        if !gro_available() {
+            eprintln!("skipping lock_refuses_a_newer_lock_and_leaves_it: ZAP_GRO not set");
             return;
         }
         let proj = crate::commands::scratch_tempdir().unwrap();
@@ -474,7 +474,7 @@ export default (zap) => {
         std::fs::write(&lock_path, &newer).unwrap();
         let home = crate::commands::scratch_tempdir().unwrap();
 
-        let error = run_lock_in(Some(home.path()), fgro(), &config_path)
+        let error = run_lock_in(Some(home.path()), gro(), &config_path)
             .await
             .unwrap_err();
         assert!(matches!(error, Error::LockVersion { .. }), "{error:?}");
@@ -484,11 +484,11 @@ export default (zap) => {
     /// A lock that doesn't parse, whose text holds a secret's value where a parse would
     /// quote it, is reported by position: it is read for its toolchain pin before the
     /// config is evaluated, so before the masker knows the secret.
-    /// fgro-gated (config eval).
+    /// gro-gated (config eval).
     #[tokio::test]
     async fn a_lock_check_error_names_a_secret_by_token() {
-        if !fgro_available() {
-            eprintln!("skipping a_lock_check_error_names_a_secret_by_token: ZAP_FGRO not set");
+        if !gro_available() {
+            eprintln!("skipping a_lock_check_error_names_a_secret_by_token: ZAP_GRO not set");
             return;
         }
         let _env = crate::resolve::test_env::set(&[("ZAP_T_LOCK_SECRET", SECRET)]);
@@ -502,7 +502,7 @@ export default (zap) => {
         .unwrap();
         let home = crate::commands::scratch_tempdir().unwrap();
 
-        let error = run_lock_check_in(Some(home.path()), fgro(), &config_path)
+        let error = run_lock_check_in(Some(home.path()), gro(), &config_path)
             .await
             .unwrap_err();
         assert!(matches!(error, Error::LockParse { .. }), "{error:?}");

@@ -11,7 +11,7 @@ use, see [install.md](./install.md).
 |---|---|
 | `cargo xtask install` | a release build at `~/.zap/bin/zap`, the binary on your `PATH` |
 | `cargo build -p zap` | a debug binary at `target/debug/zap` |
-| `cargo xtask build-musl` | static binaries for `x86_64` and `aarch64` Linux at `target/<triple>/release/zap`, with no glibc dependency (needs `zig` and `cargo-zigbuild`); evaluating a config still needs an `fgro` that runs on that machine |
+| `cargo xtask build-musl` | static binaries for `x86_64` and `aarch64` Linux at `target/<triple>/release/zap`, with no glibc dependency (needs `zig` and `cargo-zigbuild`); evaluating a config still needs a `gro` that runs on that machine |
 
 ## Checks
 
@@ -44,21 +44,22 @@ says the absence is expected:
 
 | Crate | Programs |
 |---|---|
-| `zap` | `fgro` (`ZAP_FGRO`), `git` |
-| `zap_core` | `fgro` (`ZAP_FGRO`), `busybox`, `git`, `setfacl`, `getfacl` |
+| `zap` | `gro` (`ZAP_GRO`), `git` |
+| `zap_core` | `gro` (`ZAP_GRO`), `busybox`, `git`, `setfacl`, `getfacl` |
 | `xtask` | `openssl`, `curl`, `busybox` |
 
-`fgro` is the one not looked up on `PATH`: the tests that evaluate a config run
-the build `ZAP_FGRO` names, by absolute path
-(`ZAP_FGRO=/abs/path/to/fgro cargo test --workspace`). The site's
-`zap config validate` e2e needs `ZAP_FGRO` and a built `target/debug/zap`
+`gro` is the one not looked up on `PATH`: the tests that evaluate a config run
+the gro `ZAP_GRO` names, by absolute path
+(`ZAP_GRO=/abs/path/to/gro cargo test --workspace`). The site's
+`zap config validate` e2e needs `ZAP_GRO` and a built `target/debug/zap`
 (`cargo build -p zap`), and skips without them. Legs that need `fakeroot` run
 only where it is installed; a missing one is noted on stderr (`--nocapture`) and
 the test passes.
 
-CI has no `fgro` build to give the suite, so the tests that evaluate a config,
-and the e2e, don't run there: CI sets `ZAP_TEST_ALLOW_NO_FGRO=1`, and the e2e
-reports itself skipped. Run them locally with `ZAP_FGRO` set before you push a
+CI has no `gro` to give the suite (its `gro check` runs the Node gro,
+through `npx`), so the tests that evaluate a config, and the e2e, don't run
+there: CI sets `ZAP_TEST_ALLOW_NO_GRO=1`, and the e2e
+reports itself skipped. Run them locally with `ZAP_GRO` set before you push a
 change to config evaluation.
 
 Validating against real machines is separate:

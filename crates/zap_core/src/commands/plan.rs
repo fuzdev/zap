@@ -119,13 +119,13 @@ impl PlanReport {
 /// plan-hashing failure.
 pub async fn run_plan(
     config_path: &Path,
-    fgro: Option<&Path>,
+    gro: Option<&Path>,
     no_cache: bool,
     bootstrap: bool,
 ) -> Result<PlanReport> {
     run_plan_in(
         zap_home_default()?.as_deref(),
-        fgro,
+        gro,
         config_path,
         no_cache,
         bootstrap,
@@ -142,7 +142,7 @@ pub async fn run_plan(
 /// Same as [`run_plan`].
 pub async fn run_plan_in(
     zap_home: Option<&Path>,
-    fgro: Option<&Path>,
+    gro: Option<&Path>,
     config_path: &Path,
     no_cache: bool,
     bootstrap: bool,
@@ -153,7 +153,7 @@ pub async fn run_plan_in(
     // needs none (every desired value stays inert), but a held resource's `reason` is
     // detector prose carrying the seam-resolved value the probe failed on.
     let (config, conn, masker) =
-        eval_target(config_path, zap_home, fgro, no_cache, bootstrap).await?;
+        eval_target(config_path, zap_home, gro, no_cache, bootstrap).await?;
     let ctx = PassContext {
         zap_home,
         config_path,

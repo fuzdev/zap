@@ -192,10 +192,10 @@ fn targets<'a>(
 /// returned), so successes still persist.
 pub async fn run_update(
     config_path: &Path,
-    fgro: Option<&Path>,
+    gro: Option<&Path>,
     ids: &[String],
 ) -> Result<UpdateReport> {
-    run_update_in(zap_home_default()?.as_deref(), fgro, config_path, ids).await
+    run_update_in(zap_home_default()?.as_deref(), gro, config_path, ids).await
 }
 
 /// `run_update` with the `~/.zap` root injected (the hermetic test seam) — the
@@ -205,7 +205,7 @@ pub async fn run_update(
 /// Same as [`run_update`].
 pub async fn run_update_in(
     zap_home: Option<&Path>,
-    fgro: Option<&Path>,
+    gro: Option<&Path>,
     config_path: &Path,
     ids: &[String],
 ) -> Result<UpdateReport> {
@@ -213,7 +213,7 @@ pub async fn run_update_in(
     // config is one whose whole manifest re-validated on lookup.
     // The toolchain pin is the lock's: `update` advances content pins, never the
     // toolchain's, so a binary off its pin refuses here and `zap lock` re-pins it.
-    let (config, masker) = eval_untargeted(zap_home, fgro, config_path, PinFrom::Lock).await?;
+    let (config, masker) = eval_untargeted(zap_home, gro, config_path, PinFrom::Lock).await?;
     masking_errors(
         &masker,
         update_over(zap_home, config_path, &config, &masker, ids),
@@ -366,7 +366,7 @@ mod tests {
     use super::{
         FailureClass, UpdateOutcome, UpdateReport, render_update, run_update_in, update_over,
     };
-    use crate::commands::tests::{fgro, fgro_available};
+    use crate::commands::tests::{gro, gro_available};
     use crate::error::Error;
 
     /// An update changed the lock only when an entry advanced or was refreshed.
@@ -513,12 +513,12 @@ mod tests {
 
     /// A lock that doesn't parse, whose text holds a secret's value where a parse would
     /// quote it, is reported by position: it is read for its toolchain pin before the
-    /// config is evaluated, so before the masker knows the secret. fgro-gated (config
+    /// config is evaluated, so before the masker knows the secret. gro-gated (config
     /// eval).
     #[tokio::test]
     async fn an_update_error_names_a_secret_by_token() {
-        if !fgro_available() {
-            eprintln!("skipping an_update_error_names_a_secret_by_token: ZAP_FGRO not set");
+        if !gro_available() {
+            eprintln!("skipping an_update_error_names_a_secret_by_token: ZAP_GRO not set");
             return;
         }
         let _env = crate::resolve::test_env::set(&[("ZAP_T_UPDATE_SECRET", SECRET)]);
@@ -541,7 +541,7 @@ export default (zap) => {
         .unwrap();
         let home = crate::commands::scratch_tempdir().unwrap();
 
-        let error = run_update_in(Some(home.path()), fgro(), &config_path, &[])
+        let error = run_update_in(Some(home.path()), gro(), &config_path, &[])
             .await
             .unwrap_err();
         assert!(matches!(error, Error::LockParse { .. }), "{error:?}");

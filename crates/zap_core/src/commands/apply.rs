@@ -274,10 +274,10 @@ impl ApplyReport {
 /// execution failures are recorded in the report's outcomes, not returned as an error.
 pub async fn run_apply(
     config_path: &Path,
-    fgro: Option<&Path>,
+    gro: Option<&Path>,
     options: ApplyOptions,
 ) -> Result<ApplyReport> {
-    run_apply_in(zap_home_default()?.as_deref(), fgro, config_path, options).await
+    run_apply_in(zap_home_default()?.as_deref(), gro, config_path, options).await
 }
 
 /// `run_apply` with the `~/.zap` root injected (the hermetic test seam, as for
@@ -290,7 +290,7 @@ pub async fn run_apply(
 /// Same as [`run_apply`].
 pub async fn run_apply_in(
     zap_home: Option<&Path>,
-    fgro: Option<&Path>,
+    gro: Option<&Path>,
     config_path: &Path,
     options: ApplyOptions,
 ) -> Result<ApplyReport> {
@@ -302,7 +302,7 @@ pub async fn run_apply_in(
     let (config, conn, masker) = eval_target(
         config_path,
         zap_home,
-        fgro,
+        gro,
         options.no_cache,
         options.bootstrap,
     )
@@ -1019,7 +1019,7 @@ mod tests {
         let id = |id: &str| ResourceId(id.to_owned());
         let toolchain = |pin: &[u8]| {
             Some(Toolchain {
-                fgro_blake3: ContentHash::of_bytes(pin),
+                gro_blake3: ContentHash::of_bytes(pin),
             })
         };
         let resolved = ZapLock {
@@ -1049,7 +1049,7 @@ mod tests {
     use zap_types::var_ref::shown;
 
     use super::{ApplyOptions, render_apply, run_apply_in};
-    use crate::commands::tests::{fgro, fgro_available};
+    use crate::commands::tests::{gro, gro_available};
     use crate::error::Error;
     use crate::last_run::read_last_run;
     use crate::lock::lock_path_for;
@@ -1090,11 +1090,11 @@ mod tests {
     /// preview warns that its wetrun will be refused (the plan itself is sound), and the
     /// wetrun stops before anything — no earlier change, no lock write — recorded as the
     /// preview it was, so the wetrun after the fix runs without a second review.
-    /// fgro-gated (config eval).
+    /// gro-gated (config eval).
     #[tokio::test]
     async fn a_command_that_cannot_take_its_value_stops_a_wetrun_before_anything() {
-        if !fgro_available() {
-            eprintln!("skipping the wetrun preflight test: ZAP_FGRO not set");
+        if !gro_available() {
+            eprintln!("skipping the wetrun preflight test: ZAP_GRO not set");
             return;
         }
         let proj = crate::commands::scratch_tempdir().unwrap();
@@ -1133,7 +1133,7 @@ export default (zap) => {{
         // doesn't depend on it (it runs after it by id), so `go` isn't held behind it.
         let planned = crate::commands::plan::run_plan_in(
             Some(home.path()),
-            fgro(),
+            gro(),
             &config_path,
             false,
             false,
@@ -1156,7 +1156,7 @@ export default (zap) => {{
 
         let dry = run_apply_in(
             Some(home.path()),
-            fgro(),
+            gro(),
             &config_path,
             ApplyOptions::default(),
         )
@@ -1189,7 +1189,7 @@ export default (zap) => {{
             "{rendered}"
         );
 
-        let refused = run_apply_in(Some(home.path()), fgro(), &config_path, wetrun()).await;
+        let refused = run_apply_in(Some(home.path()), gro(), &config_path, wetrun()).await;
         let Err(Error::WetrunRefused(message)) = refused else {
             panic!(
                 "the wetrun is refused: {}",
@@ -1220,7 +1220,7 @@ export default (zap) => {{
         // wetrun is refused for review, and the one after it binds to that preview.
         drop(unsafe_value);
         let _safe = crate::resolve::test_env::set(&[("ZAP_T_VALUE", "a $HOME \"value\"")]);
-        let reviewed = run_apply_in(Some(home.path()), fgro(), &config_path, wetrun())
+        let reviewed = run_apply_in(Some(home.path()), gro(), &config_path, wetrun())
             .await
             .unwrap();
         assert!(
@@ -1230,7 +1230,7 @@ export default (zap) => {{
         );
         assert_ne!(reviewed.plan_hash, dry.plan_hash);
         assert!(!proj.path().join("ran").exists());
-        let wet = run_apply_in(Some(home.path()), fgro(), &config_path, wetrun())
+        let wet = run_apply_in(Some(home.path()), gro(), &config_path, wetrun())
             .await
             .unwrap();
         assert!(wet.refused.is_none(), "{}", render_apply(&wet));
@@ -1245,11 +1245,11 @@ export default (zap) => {{
     /// A wetrun nobody previewed is refused by the review gate even when its plan also
     /// holds a command that can't take its value: the refusal renders the plan (with the
     /// finding beside it) and is the preview the next wetrun binds to — the command
-    /// preflight never stands in for a review. fgro-gated (config eval).
+    /// preflight never stands in for a review. gro-gated (config eval).
     #[tokio::test]
     async fn an_unreviewed_wetrun_is_refused_for_review_before_its_commands_are_checked() {
-        if !fgro_available() {
-            eprintln!("skipping the review-before-preflight test: ZAP_FGRO not set");
+        if !gro_available() {
+            eprintln!("skipping the review-before-preflight test: ZAP_GRO not set");
             return;
         }
         let proj = crate::commands::scratch_tempdir().unwrap();
@@ -1275,7 +1275,7 @@ export default (zap) => {{
         };
         let _unsafe_value = crate::resolve::test_env::set(&[("ZAP_T_VALUE", "it's secret")]);
 
-        let first = run_apply_in(Some(home.path()), fgro(), &config_path, wetrun())
+        let first = run_apply_in(Some(home.path()), gro(), &config_path, wetrun())
             .await
             .unwrap();
         assert_eq!(
@@ -1300,7 +1300,7 @@ export default (zap) => {{
 
         // The plan it rendered is now the reviewed one, so the next wetrun gets as far as
         // its commands — and stops there.
-        let second = run_apply_in(Some(home.path()), fgro(), &config_path, wetrun()).await;
+        let second = run_apply_in(Some(home.path()), gro(), &config_path, wetrun()).await;
         assert!(matches!(second, Err(Error::WetrunRefused(_))));
         assert!(!proj.path().join("ran").exists());
     }
@@ -2711,11 +2711,11 @@ export default (zap) => {{
     }
 
     /// End to end through the config eval: a wetrun against a secret host is refused
-    /// before any connection is attempted. fgro-gated.
+    /// before any connection is attempted. gro-gated.
     #[tokio::test]
     async fn a_wetrun_on_a_secret_named_host_is_refused_end_to_end() {
-        if !fgro_available() {
-            eprintln!("skipping the masked-host wetrun test: ZAP_FGRO not set");
+        if !gro_available() {
+            eprintln!("skipping the masked-host wetrun test: ZAP_GRO not set");
             return;
         }
         let proj = crate::commands::scratch_tempdir().unwrap();
@@ -2733,7 +2733,7 @@ export default (zap) => {
         .unwrap();
         let _env = crate::resolve::test_env::set(&[("ZAP_T_HOST_TOKEN", "hidden.invalid")]);
         let written = std::fs::read(lock_path_for(&config_path)).ok();
-        let result = run_apply_in(Some(home.path()), fgro(), &config_path, wetrun()).await;
+        let result = run_apply_in(Some(home.path()), gro(), &config_path, wetrun()).await;
         let Err(Error::WetrunRefused(message)) = result else {
             panic!("{result:?}");
         };

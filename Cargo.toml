@@ -13,7 +13,7 @@ zap_core = { path = "crates/zap_core" }
 # Shared release-audit tooling from the sibling `fuz` checkout (`../fuz`) — dev-only,
 # used by `cargo xtask check-release`; never linked from the `zap` production binary.
 fuz_audit = { path = "../fuz/crates/fuz_audit" }
-# The shared one-shot config-eval client of a pinned `fgro eval` (the `zap.ts` eval).
+# The shared one-shot config-eval client of a pinned `gro eval` (the `zap.ts` eval).
 # Requires the sibling `fuz` checkout (`../fuz`), the same topology `fuz_audit` relies on.
 fuz_eval = { path = "../fuz/crates/fuz_eval" }
 argh = "0.1"

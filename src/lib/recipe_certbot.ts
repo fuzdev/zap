@@ -49,7 +49,7 @@
  * agreement) without asking.
  *
  * Recipes are imported at config eval time inside zap's sandboxed config eval
- * (`fgro eval`), which has no network, no writes, and no environment, and where
+ * (`gro eval`), which has no network, no writes, and no environment, and where
  * the clock and randomness throw. This module is therefore a set of **pure functions**: each only
  * assembles strings from its arguments — no I/O, no clock, no randomness, and no
  * import beyond types, `single_quote` and `validate_run_parts_name`, themselves pure. The output is deterministic for given inputs, so it

@@ -13,7 +13,7 @@
  * they're parameters defaulting to the `/usr/share/keyrings` convention.
  *
  * Recipes are imported at config eval time inside zap's sandboxed config eval
- * (`fgro eval`), which has no network, no writes, and no environment, and where
+ * (`gro eval`), which has no network, no writes, and no environment, and where
  * the clock and randomness throw. This module is therefore a **pure function**: it only assembles an
  * object from its arguments — no I/O, no clock, no randomness, no imports beyond
  * types. The output is deterministic for given inputs, so it stays a reliable

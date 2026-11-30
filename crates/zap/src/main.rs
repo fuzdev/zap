@@ -9,7 +9,7 @@
 //! This binary is the thin CLI shell: it parses arguments with `argh` and
 //! delegates each verb to a command core in [`zap_core::commands`], then maps
 //! engine errors to exit codes. The convergence engine — config eval through a
-//! pinned `fgro eval`, the resource/state model, the lock file,
+//! pinned `gro eval`, the resource/state model, the lock file,
 //! `Connection`-based local/SSH execution, and package/service backends — lives
 //! in `zap_core` (over the pure `zap_types` plan)
 //! and is exposed through the verbs `detect` (live probe), `plan` (detect +
@@ -64,9 +64,9 @@ struct Detect {
     /// connect as the target's `bootstrap_user` (for the initial provisioning run, before SSH hardening creates the primary user)
     #[argh(switch)]
     bootstrap: bool,
-    /// the fgro binary that evaluates the config, by absolute path (overrides `ZAP_FGRO`)
+    /// the gro that evaluates the config, by absolute path (overrides `ZAP_GRO`)
     #[argh(option)]
-    fgro: Option<String>,
+    gro: Option<String>,
     /// load operator env vars from a file of NAME=VALUE lines (a strict subset of
     /// dotenv) before resolving
     #[argh(option)]
@@ -89,9 +89,9 @@ struct Plan {
     /// connect as the target's `bootstrap_user` (for the initial provisioning run, before SSH hardening creates the primary user)
     #[argh(switch)]
     bootstrap: bool,
-    /// the fgro binary that evaluates the config, by absolute path (overrides `ZAP_FGRO`)
+    /// the gro that evaluates the config, by absolute path (overrides `ZAP_GRO`)
     #[argh(option)]
-    fgro: Option<String>,
+    gro: Option<String>,
     /// load operator env vars from a file of NAME=VALUE lines (a strict subset of
     /// dotenv) before resolving
     #[argh(option)]
@@ -127,9 +127,9 @@ struct Apply {
     /// connect as the target's `bootstrap_user` (for the initial provisioning run, before SSH hardening creates the primary user)
     #[argh(switch)]
     bootstrap: bool,
-    /// the fgro binary that evaluates the config, by absolute path (overrides `ZAP_FGRO`)
+    /// the gro that evaluates the config, by absolute path (overrides `ZAP_GRO`)
     #[argh(option)]
-    fgro: Option<String>,
+    gro: Option<String>,
     /// load operator env vars from a file of NAME=VALUE lines (a strict subset of
     /// dotenv) before resolving
     #[argh(option)]
@@ -171,9 +171,9 @@ struct Deploy {
     /// re-evaluate the config instead of serving it from the eval cache
     #[argh(switch)]
     no_cache: bool,
-    /// the fgro binary that evaluates the config, by absolute path (overrides `ZAP_FGRO`)
+    /// the gro that evaluates the config, by absolute path (overrides `ZAP_GRO`)
     #[argh(option)]
-    fgro: Option<String>,
+    gro: Option<String>,
     /// load operator env vars from a file of NAME=VALUE lines (a strict subset of
     /// dotenv) before resolving
     #[argh(option)]
@@ -187,9 +187,9 @@ struct Status {
     /// path to the zap.ts config (default: zap.ts)
     #[argh(positional)]
     config: Option<String>,
-    /// the fgro binary that evaluates the config, by absolute path (overrides `ZAP_FGRO`)
+    /// the gro that evaluates the config, by absolute path (overrides `ZAP_GRO`)
     #[argh(option)]
-    fgro: Option<String>,
+    gro: Option<String>,
     /// load operator env vars from a file of NAME=VALUE lines (a strict subset of
     /// dotenv) before resolving
     #[argh(option)]
@@ -217,16 +217,16 @@ struct ConfigValidate {
     /// path to the zap.ts config (default: zap.ts)
     #[argh(positional)]
     config: Option<String>,
-    /// the fgro binary that evaluates the config, by absolute path (overrides `ZAP_FGRO`)
+    /// the gro that evaluates the config, by absolute path (overrides `ZAP_GRO`)
     #[argh(option)]
-    fgro: Option<String>,
+    gro: Option<String>,
     /// load operator env vars from a file of NAME=VALUE lines (a strict subset of
     /// dotenv) before resolving
     #[argh(option)]
     env_file: Option<String>,
 }
 
-/// Lock: pin the `fgro` build and re-baseline `zap.lock` from upstream, or (`--check`) verify config↔lock.
+/// Lock: pin gro and re-baseline `zap.lock` from upstream, or (`--check`) verify config↔lock.
 #[derive(FromArgs, Debug)]
 #[argh(subcommand, name = "lock")]
 struct Lock {
@@ -236,9 +236,9 @@ struct Lock {
     /// only check config↔lock consistency (no network, no detection)
     #[argh(switch)]
     check: bool,
-    /// the fgro binary that evaluates the config, by absolute path (overrides `ZAP_FGRO`)
+    /// the gro that evaluates the config, by absolute path (overrides `ZAP_GRO`)
     #[argh(option)]
-    fgro: Option<String>,
+    gro: Option<String>,
     /// load operator env vars from a file of NAME=VALUE lines (a strict subset of
     /// dotenv) before resolving
     #[argh(option)]
@@ -255,9 +255,9 @@ struct Update {
     /// path to the zap.ts config (default: zap.ts)
     #[argh(option)]
     config: Option<String>,
-    /// the fgro binary that evaluates the config, by absolute path (overrides `ZAP_FGRO`)
+    /// the gro that evaluates the config, by absolute path (overrides `ZAP_GRO`)
     #[argh(option)]
-    fgro: Option<String>,
+    gro: Option<String>,
     /// load operator env vars from a file of NAME=VALUE lines (a strict subset of
     /// dotenv) before resolving
     #[argh(option)]
@@ -551,10 +551,9 @@ impl Prompt for TerminalPrompt {
 async fn cmd_detect(args: &Detect) -> Result<u8, Error> {
     load_env_file(args.env_file.as_deref())?;
     let path = std::path::Path::new(args.config.as_deref().unwrap_or("zap.ts"));
-    let fgro = zap_core::config::fgro::fgro_setting(args.fgro.as_deref())?;
+    let gro = zap_core::config::gro::gro_setting(args.gro.as_deref())?;
     let report =
-        zap_core::commands::run_detect(path, fgro.as_deref(), args.no_cache, args.bootstrap)
-            .await?;
+        zap_core::commands::run_detect(path, gro.as_deref(), args.no_cache, args.bootstrap).await?;
     let rendered = zap_core::commands::render_detect(&report);
     Ok(deliver(ReportTo::Stdout, &rendered, &report))
 }
@@ -562,9 +561,9 @@ async fn cmd_detect(args: &Detect) -> Result<u8, Error> {
 async fn cmd_plan(args: &Plan) -> Result<u8, Error> {
     load_env_file(args.env_file.as_deref())?;
     let path = std::path::Path::new(args.config.as_deref().unwrap_or("zap.ts"));
-    let fgro = zap_core::config::fgro::fgro_setting(args.fgro.as_deref())?;
+    let gro = zap_core::config::gro::gro_setting(args.gro.as_deref())?;
     let report =
-        zap_core::commands::run_plan(path, fgro.as_deref(), args.no_cache, args.bootstrap).await?;
+        zap_core::commands::run_plan(path, gro.as_deref(), args.no_cache, args.bootstrap).await?;
     let rendered = if args.diff {
         zap_core::commands::render_plan_diff(&report)
     } else {
@@ -576,7 +575,7 @@ async fn cmd_plan(args: &Plan) -> Result<u8, Error> {
 async fn cmd_apply(args: &Apply) -> Result<u8, Error> {
     load_env_file(args.env_file.as_deref())?;
     let path = std::path::Path::new(args.config.as_deref().unwrap_or("zap.ts"));
-    let fgro = zap_core::config::fgro::fgro_setting(args.fgro.as_deref())?;
+    let gro = zap_core::config::gro::gro_setting(args.gro.as_deref())?;
     let options = zap_core::commands::ApplyOptions {
         wetrun: args.wetrun,
         expect_plan: args.expect_plan.clone(),
@@ -587,7 +586,7 @@ async fn cmd_apply(args: &Apply) -> Result<u8, Error> {
         prompt: terminal_prompt(args.json),
         progress: terminal_progress(args.json),
     };
-    let report = zap_core::commands::run_apply(path, fgro.as_deref(), options).await?;
+    let report = zap_core::commands::run_apply(path, gro.as_deref(), options).await?;
     let to = ReportTo::of(args.json && args.wetrun, report.streamed());
     let rendered = zap_core::commands::render_apply(&report);
     Ok(deliver(to, &rendered, &report))
@@ -596,7 +595,7 @@ async fn cmd_apply(args: &Apply) -> Result<u8, Error> {
 async fn cmd_deploy(args: &Deploy) -> Result<u8, Error> {
     load_env_file(args.env_file.as_deref())?;
     let path = std::path::Path::new(args.config.as_deref().unwrap_or("zap.ts"));
-    let fgro = zap_core::config::fgro::fgro_setting(args.fgro.as_deref())?;
+    let gro = zap_core::config::gro::gro_setting(args.gro.as_deref())?;
     let options = zap_core::commands::DeployOptions {
         wetrun: args.wetrun,
         expect_plan: args.expect_plan.clone(),
@@ -609,7 +608,7 @@ async fn cmd_deploy(args: &Deploy) -> Result<u8, Error> {
         prompt: terminal_prompt(args.json),
         progress: terminal_progress(args.json),
     };
-    let report = zap_core::commands::run_deploy(path, fgro.as_deref(), &options).await?;
+    let report = zap_core::commands::run_deploy(path, gro.as_deref(), &options).await?;
     let to = ReportTo::of(args.json && args.wetrun, report.streamed());
     let rendered = zap_core::commands::render_deploy(&report);
     Ok(deliver(to, &rendered, &report))
@@ -618,8 +617,8 @@ async fn cmd_deploy(args: &Deploy) -> Result<u8, Error> {
 async fn cmd_status(args: &Status) -> Result<u8, Error> {
     load_env_file(args.env_file.as_deref())?;
     let path = std::path::Path::new(args.config.as_deref().unwrap_or("zap.ts"));
-    let fgro = zap_core::config::fgro::fgro_setting(args.fgro.as_deref())?;
-    let report = zap_core::commands::run_status(path, fgro.as_deref()).await?;
+    let gro = zap_core::config::gro::gro_setting(args.gro.as_deref())?;
+    let report = zap_core::commands::run_status(path, gro.as_deref()).await?;
     let rendered = zap_core::commands::render_status(&report);
     Ok(deliver(ReportTo::Stdout, &rendered, &report))
 }
@@ -652,11 +651,11 @@ impl Delivered for Answer {
 async fn cmd_config_validate(args: &ConfigValidate) -> Result<u8, Error> {
     load_env_file(args.env_file.as_deref())?;
     let path = std::path::Path::new(args.config.as_deref().unwrap_or("zap.ts"));
-    let fgro = zap_core::config::fgro::fgro_setting(args.fgro.as_deref())?;
+    let gro = zap_core::config::gro::gro_setting(args.gro.as_deref())?;
     // Run the full machine-free gate (eval + secret + structural integrity), not just a
     // bare eval — `config validate` is the pre-flight an operator/CI runs to catch a
     // hardcoded secret, a dangling reference, or a cycle before a real plan/apply.
-    let count = zap_core::commands::run_config_validate(path, fgro.as_deref()).await?;
+    let count = zap_core::commands::run_config_validate(path, gro.as_deref()).await?;
     // `ok: N resource(s)` as it is, for any count: the differential harness reads the
     // count from this line by that text (`parse_resource_count` in the xtask)
     Ok(deliver(
@@ -669,13 +668,13 @@ async fn cmd_config_validate(args: &ConfigValidate) -> Result<u8, Error> {
 async fn cmd_lock(args: &Lock) -> Result<u8, Error> {
     load_env_file(args.env_file.as_deref())?;
     let path = std::path::Path::new(args.config.as_deref().unwrap_or("zap.ts"));
-    let fgro = zap_core::config::fgro::fgro_setting(args.fgro.as_deref())?;
+    let gro = zap_core::config::gro::gro_setting(args.gro.as_deref())?;
     if args.check {
-        let report = zap_core::commands::run_lock_check(path, fgro.as_deref()).await?;
+        let report = zap_core::commands::run_lock_check(path, gro.as_deref()).await?;
         let rendered = zap_core::commands::render_lock_check(&report);
         Ok(deliver(ReportTo::Stdout, &rendered, &report))
     } else {
-        let report = zap_core::commands::run_lock(path, fgro.as_deref()).await?;
+        let report = zap_core::commands::run_lock(path, gro.as_deref()).await?;
         let rendered = zap_core::commands::render_lock(&report);
         Ok(deliver(ReportTo::Stdout, &rendered, &report))
     }
@@ -684,8 +683,8 @@ async fn cmd_lock(args: &Lock) -> Result<u8, Error> {
 async fn cmd_update(args: &Update) -> Result<u8, Error> {
     load_env_file(args.env_file.as_deref())?;
     let path = std::path::Path::new(args.config.as_deref().unwrap_or("zap.ts"));
-    let fgro = zap_core::config::fgro::fgro_setting(args.fgro.as_deref())?;
-    let report = zap_core::commands::run_update(path, fgro.as_deref(), &args.ids).await?;
+    let gro = zap_core::config::gro::gro_setting(args.gro.as_deref())?;
+    let report = zap_core::commands::run_update(path, gro.as_deref(), &args.ids).await?;
     let rendered = zap_core::commands::render_update(&report);
     Ok(deliver(ReportTo::Stdout, &rendered, &report))
 }

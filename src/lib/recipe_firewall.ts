@@ -8,7 +8,7 @@
  * public recipes are the thin `debian_web_firewall` / `alpine_web_firewall`
  * wrappers rather than this module.
  *
- * Pure functions evaluated in zap's sandboxed config eval (`fgro eval`: no I/O,
+ * Pure functions evaluated in zap's sandboxed config eval (`gro eval`: no I/O,
  * clock, or randomness); the output is deterministic.
  *
  * @module

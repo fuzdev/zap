@@ -18,11 +18,11 @@
 //! the user's own cache ([`create_run_dir`]), never below the world-writable
 //! `/tmp`. The local bundle the VM runs is a project the same way.
 //!
-//! Every config is evaluated with the `fgro` build the harness runs both binaries
+//! Every config is evaluated with the gro the harness runs both binaries
 //! with, and only through a lock that pins it, so each staged config, and the local
 //! bundle's, starts beside a `zap.lock` holding that toolchain pin and no entry
 //! ([`toolchain_lock`]). The pin is generated from the binary the harness ships, never
-//! checked in: an `fgro` build isn't reproducible across machines, so a committed
+//! checked in: a gro isn't reproducible across machines, so a committed
 //! hash would name one machine's build and refuse every other.
 
 use std::collections::BTreeMap;
@@ -114,12 +114,12 @@ pub struct Generated<'a> {
     pub lock: &'a str,
 }
 
-/// A `zap.lock` pinning the `fgro` build whose blake3 is `fgro_blake3`, with no
+/// A `zap.lock` pinning the gro whose blake3 is `gro_blake3`, with no
 /// entry: what a config needs before any command evaluates it. `zap lock` and an
 /// apply wetrun keep the pin and add the entries.
-pub fn toolchain_lock(fgro_blake3: &str) -> String {
+pub fn toolchain_lock(gro_blake3: &str) -> String {
     format!(
-        "{{\n  \"version\": 2,\n  \"toolchain\": {{\n    \"fgro_blake3\": \"{fgro_blake3}\"\n  }},\n  \"entries\": {{}}\n}}\n"
+        "{{\n  \"version\": 4,\n  \"toolchain\": {{\n    \"gro_blake3\": \"{gro_blake3}\"\n  }},\n  \"entries\": {{}}\n}}\n"
     )
 }
 
@@ -187,8 +187,8 @@ impl Staged {
     }
 }
 
-/// Where the local bundle carries the `fgro` build, relative to its root.
-pub const BUNDLE_FGRO: &str = "bin/fgro";
+/// Where the local bundle carries gro, relative to its root.
+pub const BUNDLE_GRO: &str = "bin/fgro";
 
 /// The relative path of the local-connection config inside a staged tree.
 pub fn local_config_relative() -> String {
@@ -198,7 +198,7 @@ pub fn local_config_relative() -> String {
 /// A tar stream of everything the local suite needs on the VM, rooted at a project
 /// of its own ([`STAGE_PACKAGE_JSON`]): the local fixture, `pins.ts`, the two
 /// `src/lib` modules its type import names, the config's toolchain `lock`, `binaries` at
-/// their given relative paths (the `fgro` build among them, at `bin/fgro`), and — when
+/// their given relative paths (gro among them, at `bin/fgro`), and — when
 /// `seed` is given — a warm content cache for those files under `seed/`. The local
 /// fixture imports no `origin_ca.ts`: the guest already trusts the CA, which the SSH
 /// kitchen sink installed.
@@ -262,8 +262,8 @@ pub fn local_bundle(
 /// base looks like — the `pristine` snapshot it starts from (its creation time), the
 /// fixture tree, the generated pins, the `src/lib` modules the fixtures import, the
 /// binary that converges it and which side of the comparison it is (`builder`: the
-/// side's name and its binary), the `fgro` build that evaluates its configs
-/// (`fgro_blake3`), the root script that prepares the machine ahead of
+/// side's name and its binary), the gro that evaluates its configs
+/// (`gro_blake3`), the root script that prepares the machine ahead of
 /// the apply (`prepare`), the test CA the base's trust store is given
 /// (`ca_fingerprint`: a base that trusts another authority can't fetch from this
 /// run's origin), and the base procedure version. A base whose recorded hash differs
@@ -278,7 +278,7 @@ pub fn base_hash(
     pristine: &str,
     prepare: &str,
     ca_fingerprint: &str,
-    fgro_blake3: &str,
+    gro_blake3: &str,
 ) -> Result<String, String> {
     let (side, binary) = builder;
     let mut hasher = blake3::Hasher::new();
@@ -287,7 +287,7 @@ pub fn base_hash(
     hasher.update(format!("builder={side}\n").as_bytes());
     hasher.update(format!("prepare={}\n", blake3::hash(prepare.as_bytes()).to_hex()).as_bytes());
     hasher.update(format!("ca={ca_fingerprint}\n").as_bytes());
-    hasher.update(format!("fgro={fgro_blake3}\n").as_bytes());
+    hasher.update(format!("gro={gro_blake3}\n").as_bytes());
     let mut files = Vec::new();
     collect_files(&repo.join(FIXTURE_DIR), &mut files)
         .and_then(|()| collect_files(&repo.join("src/lib"), &mut files))
@@ -547,24 +547,24 @@ mod tests {
         assert!(!repo.path().join(FIXTURE_DIR).join("origin_ca.ts").exists());
     }
 
-    /// The generated lock is one `zap` reads: version 2, the toolchain pin, no entry.
+    /// The generated lock is one `zap` reads: version 4, the toolchain pin, no entry.
     #[test]
     fn the_toolchain_lock_pins_the_given_build_and_nothing_else() {
         let pin = "a".repeat(64);
         let value: serde_json::Value = serde_json::from_str(&toolchain_lock(&pin)).expect("json");
         assert_eq!(
             value,
-            serde_json::json!({"version": 2, "toolchain": {"fgro_blake3": pin}, "entries": {}})
+            serde_json::json!({"version": 4, "toolchain": {"gro_blake3": pin}, "entries": {}})
         );
     }
 
-    /// A base is evaluated by one `fgro` build: another builds a different base.
+    /// A base is evaluated by one gro: another builds a different base.
     #[test]
-    fn the_base_hash_names_the_fgro_build() {
+    fn the_base_hash_names_the_gro_build() {
         let repo = repo();
         let bin = repo.path().join("zap");
         std::fs::write(&bin, b"binary").expect("write");
-        let hash = |fgro| {
+        let hash = |gro| {
             base_hash(
                 repo.path(),
                 ("oracle", &bin),
@@ -572,7 +572,7 @@ mod tests {
                 "t0",
                 "prepare",
                 "ca",
-                fgro,
+                gro,
             )
             .expect("hash")
         };

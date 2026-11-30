@@ -3,7 +3,7 @@
 //! file, the line and the variable and no value, and a file other users can write — or
 //! read, when it holds a secret — is warned about on stderr.
 //!
-//! The file is loaded before the config is evaluated, so no test here needs `fgro`:
+//! The file is loaded before the config is evaluated, so no test here needs `gro`:
 //! each names a config that doesn't exist.
 
 #![expect(

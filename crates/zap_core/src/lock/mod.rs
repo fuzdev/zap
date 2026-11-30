@@ -149,19 +149,23 @@ pub fn read_zap_lock(path: &Path) -> Result<Option<ZapLock>> {
         return Ok(None);
     }
     // the version first, so a newer format refuses as one even when its shape no
-    // longer parses as this zap's
-    if let Ok(VersionOnly { version }) = serde_json::from_slice(&bytes)
-        && version > LOCK_VERSION
+    // longer parses as this zap's, and an older one that doesn't parse says so
+    let version = serde_json::from_slice::<VersionOnly>(&bytes)
+        .ok()
+        .map(|only| only.version);
+    if let Some(found) = version
+        && found > LOCK_VERSION
     {
         return Err(Error::LockVersion {
             path: path.display().to_string(),
-            found: version,
+            found,
             supported: LOCK_VERSION,
         });
     }
     let lock: ZapLock = serde_json::from_slice(&bytes).map_err(|source| Error::LockParse {
         path: path.display().to_string(),
         source,
+        version,
     })?;
     Ok(Some(lock))
 }
@@ -323,10 +327,10 @@ impl<'a> LockGuard<'a> {
     /// field order — deterministic *and* diff-friendly for git.
     ///
     /// The written `version` is always the current [`LOCK_VERSION`], never the one that
-    /// was parsed: [`read_zap_lock`] accepts any version `<= LOCK_VERSION`, so echoing
-    /// the parsed value back would strand an older file at its old version forever — the
-    /// first bump would leave files nothing ever rewrites. Every writer comes here, so
-    /// the stamp is the single upgrade-in-place point.
+    /// was parsed: [`read_zap_lock`] reads an older version too when the lock pins no
+    /// toolchain, so echoing the parsed value back would strand an older file at its old
+    /// version forever — the first bump would leave files nothing ever rewrites. Every
+    /// writer comes here, so the stamp is the single upgrade-in-place point.
     ///
     /// The temp file is created new — whatever stands at its name is removed first — and
     /// is removed again if the write or the rename fails.
@@ -354,6 +358,7 @@ impl<'a> LockGuard<'a> {
         let mut json = serde_json::to_string_pretty(&*lock).map_err(|source| Error::LockParse {
             path: path.display().to_string(),
             source,
+            version: None,
         })?;
         json.push('\n');
 
@@ -1198,7 +1203,7 @@ mod tests {
         ZapLock {
             version: LOCK_VERSION,
             toolchain: Some(zap_types::lock::Toolchain {
-                fgro_blake3: ContentHash::of_bytes(b"fgro"),
+                gro_blake3: ContentHash::of_bytes(b"gro"),
             }),
             entries,
         }
@@ -1584,38 +1589,93 @@ mod tests {
         );
     }
 
-    /// A version 2 lock — a toolchain pin, entries of the kinds it had — reads as it is
-    /// and is written back as the current version, its pin and entries kept.
+    /// A version 2 or 3 lock that pins a toolchain names its pin `fgro_blake3`, which
+    /// this zap doesn't read: it refuses as a parse error whose hint is to rebuild the
+    /// lock with `zap lock`. One with no pin still reads, as version 1 does.
     #[test]
-    fn a_version_2_lock_reads_as_it_is_and_is_written_as_the_current_one() {
+    fn a_version_2_or_3_lock_with_a_pin_is_refused_with_a_hint_to_rebuild_it() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("zap.lock");
-        let (fgro, pin, config_hash) = ("f".repeat(64), "a".repeat(64), "c".repeat(64));
+        let (pin, config_hash) = ("f".repeat(64), "c".repeat(64));
+        for version in [2, 3] {
+            std::fs::write(
+                &path,
+                format!(
+                    r#"{{"version": {version}, "toolchain": {{"fgro_blake3": "{pin}"}},
+                    "entries": {{"zig": {{"kind": "remote_file", "config_hash": "{config_hash}",
+                    "blake3": "{pin}"}}}}}}"#
+                ),
+            )
+            .unwrap();
+            let error = read_zap_lock(&path).unwrap_err();
+            assert!(
+                matches!(error, crate::error::Error::LockParse { version: Some(found), .. } if found == version),
+                "{error:?}"
+            );
+            let hint = error.hint().unwrap();
+            assert!(
+                hint.contains(&format!("format version {version}")),
+                "{hint}"
+            );
+            assert!(hint.contains("Run `zap lock` to rebuild it"), "{hint}");
+            std::fs::write(
+                &path,
+                format!(r#"{{"version": {version}, "entries": {{}}}}"#),
+            )
+            .unwrap();
+            assert_eq!(read_zap_lock(&path).unwrap().unwrap().toolchain, None);
+        }
+        assert_eq!(LOCK_VERSION, 4);
+    }
+
+    /// A lock that doesn't parse at the current version gets no hint to rebuild it.
+    #[test]
+    fn a_current_lock_that_does_not_parse_has_no_rebuild_hint() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("zap.lock");
         std::fs::write(
             &path,
-            format!(
-                r#"{{"version": 2, "toolchain": {{"fgro_blake3": "{fgro}"}},
-                "entries": {{"zig": {{"kind": "remote_file", "config_hash": "{config_hash}",
-                "blake3": "{pin}"}}}}}}"#
-            ),
+            format!(r#"{{"version": {LOCK_VERSION}, "entries": 1}}"#),
         )
         .unwrap();
-        let read = read_zap_lock(&path).unwrap().unwrap();
-        assert_eq!(read.version, 2);
-        assert_eq!(read.toolchain.as_ref().unwrap().fgro_blake3.as_str(), fgro);
-        assert_eq!(
-            read.entries[&ResourceId("zig".to_owned())],
-            LockEntry::RemoteFile {
-                config_hash,
-                blake3: ContentHash::new(pin).unwrap(),
-            }
+        let error = read_zap_lock(&path).unwrap_err();
+        assert!(
+            matches!(error, crate::error::Error::LockParse { .. }),
+            "{error:?}"
         );
-        write_zap_lock(&path, &read).unwrap();
-        let written = read_zap_lock(&path).unwrap().unwrap();
-        assert_eq!(written.version, LOCK_VERSION);
-        assert_eq!(LOCK_VERSION, 3);
-        assert_eq!(written.toolchain, read.toolchain);
-        assert_eq!(written.entries, read.entries);
+        assert!(error.hint().is_none(), "{error:?}");
+    }
+
+    /// The rebuild hint names a version an older zap wrote: a lock at version 0,
+    /// which no zap wrote, gets none, while one at an older version still does.
+    #[test]
+    fn a_version_0_lock_that_does_not_parse_has_no_rebuild_hint() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("zap.lock");
+        let pin = "f".repeat(64);
+        for version in [0, 3] {
+            std::fs::write(
+                &path,
+                format!(
+                    r#"{{"version": {version}, "toolchain": {{"fgro_blake3": "{pin}"}}, "entries": {{}}}}"#
+                ),
+            )
+            .unwrap();
+            let error = read_zap_lock(&path).unwrap_err();
+            assert!(
+                matches!(error, crate::error::Error::LockParse { version: Some(found), .. } if found == version),
+                "{error:?}"
+            );
+            let hint = error.hint();
+            if version == 0 {
+                assert!(hint.is_none(), "{hint:?}");
+            } else {
+                assert!(
+                    hint.is_some_and(|hint| hint.contains("Run `zap lock` to rebuild it")),
+                    "{error:?}"
+                );
+            }
+        }
     }
 
     #[test]

@@ -1,15 +1,15 @@
-//! End-to-end test for `run_plan_in` (fgro-gated).
+//! End-to-end test for `run_plan_in` (gro-gated).
 //!
 //! Mirrors the `detection` suite's e2e: evaluate a real `zap.ts`, detect against
 //! the local machine with `~/.zap` pointed at a tempdir, and diff to a plan fact.
-//! Checks nothing where `ZAP_FGRO` is unset (`required_programs.rs` fails there). The
+//! Checks nothing where `ZAP_GRO` is unset (`required_programs.rs` fails there). The
 //! pure plan-diff logic itself is covered by `zap_types`' hand-authored goldens;
 //! this proves the eval → detect → diff wiring.
 
 mod common;
 mod scratch;
 
-use common::{fgro, fgro_available};
+use common::{gro, gro_available};
 use zap_core::commands::plan::{render_plan, run_plan_in};
 use zap_core::lock::{lock_path_for, write_zap_lock};
 use zap_types::lock::{LockEntry, ZapLock};
@@ -19,8 +19,8 @@ use zap_types::schema::ResourceId;
 
 #[tokio::test]
 async fn run_plan_in_local_end_to_end() {
-    if !fgro_available() {
-        eprintln!("skipping run_plan_in_local_end_to_end: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping run_plan_in_local_end_to_end: ZAP_GRO not set");
         return;
     }
     let proj = scratch::tempdir().unwrap();
@@ -40,7 +40,7 @@ export default (zap) => {
     .unwrap();
 
     let home = scratch::tempdir().unwrap();
-    let report = run_plan_in(Some(home.path()), fgro(), &config_path, false, false)
+    let report = run_plan_in(Some(home.path()), gro(), &config_path, false, false)
         .await
         .expect("plan should succeed");
 
@@ -82,9 +82,9 @@ export default (zap) => {
 /// trusted about "converged" is worse than one that says it doesn't know.
 #[tokio::test]
 async fn plan_over_a_stale_pin_withholds_it_and_does_not_claim_converged() {
-    if !fgro_available() {
+    if !gro_available() {
         eprintln!(
-            "skipping plan_over_a_stale_pin_withholds_it_and_does_not_claim_converged: ZAP_FGRO not set"
+            "skipping plan_over_a_stale_pin_withholds_it_and_does_not_claim_converged: ZAP_GRO not set"
         );
         return;
     }
@@ -123,7 +123,7 @@ export default (zap) => {
     write_zap_lock(&lock_path_for(&config_path), &lock).unwrap();
 
     let home = scratch::tempdir().unwrap();
-    let report = run_plan_in(Some(home.path()), fgro(), &config_path, false, false)
+    let report = run_plan_in(Some(home.path()), gro(), &config_path, false, false)
         .await
         .expect("plan should succeed — a stale pin is a verdict, not an error");
 
@@ -149,9 +149,9 @@ export default (zap) => {
 /// detector's prose.
 #[tokio::test]
 async fn plan_cold_start_holds_a_missing_pin_and_names_the_fix() {
-    if !fgro_available() {
+    if !gro_available() {
         eprintln!(
-            "skipping plan_cold_start_holds_a_missing_pin_and_names_the_fix: ZAP_FGRO not set"
+            "skipping plan_cold_start_holds_a_missing_pin_and_names_the_fix: ZAP_GRO not set"
         );
         return;
     }
@@ -173,7 +173,7 @@ export default (zap) => {
     .unwrap();
 
     let home = scratch::tempdir().unwrap();
-    let report = run_plan_in(Some(home.path()), fgro(), &config_path, false, false)
+    let report = run_plan_in(Some(home.path()), gro(), &config_path, false, false)
         .await
         .expect("plan should succeed");
 

@@ -17,7 +17,7 @@ A change to any of these is a breaking change, and the release notes name it.
 | Recipe module paths and their exported functions, including the `debian_*` / `alpine_*` pairs | [recipes.md](./recipes.md) |
 | CLI commands, flags, and exit codes | [cli.md](./cli.md) |
 | The `--json` event schema a wetrun emits | [cli.md](./cli.md#json-events) |
-| The `zap.lock` format (`"version": 2`) | [lock.md](./lock.md) |
+| The `zap.lock` format (`"version": 4`) | [lock.md](./lock.md) |
 | The env file `--env-file` reads | [env.md](./env.md#the-env-file) |
 | The deploy layout on the target (`releases/` and its release names, `current`, `shared/`, `deploy_info.json`, the `.zap-deploy.lock` file) and the health and readiness contract | [deploy.md](./deploy.md) |
 | Zap's state on the target: one marker per owed restart or reload under `/var/lib/zap/pending/`, a `build`'s `<output>.zap-build` provenance sidecar, and an extracted `remote` file's `.zap_remote_hash` sentinel | [concepts.md](./concepts.md), [detection.md](./detection.md) |

@@ -10,12 +10,12 @@
 //! - `cache/<config-slug>/deploy_preview/<host>.json` — the deploy preview per host
 //!   (`crate::deploy_preview`);
 //! - `cache/files/<blake3>/<name>` — the content cache (`crate::resolver`);
-//! - `cache/fgro_pins/` — the `fgro` binary's stat-keyed hash cache
-//!   (`crate::config::fgro`), whose entries `fuz_eval` writes;
+//! - `cache/gro_pins/` — gro's stat-keyed hash cache
+//!   (`crate::config::gro`), whose entries `fuz_eval` writes;
 //! - `ssh/` — the `ControlMaster` sockets.
 //!
 //! A config's entries share one directory, named by [`config_slug`]; a slug always ends
-//! in `-<8 hex>`, so none is `files` or `fgro_pins`. A host becomes a file name only through
+//! in `-<8 hex>`, so none is `files` or `gro_pins`. A host becomes a file name only through
 //! `host_file_stem`, so a resolved value can't escape its directory.
 //!
 //! Every directory of the tree comes to be through `ensure_state_dir`, from the root
@@ -530,7 +530,7 @@ pub(crate) const SSH_DIR: &str = "ssh";
 
 /// Hold what there is of `config_path`'s state under `zap_home` to being zap's own,
 /// before anything is read from it: the root, `cache/`, the SSH socket directory, the
-/// `fgro` pin cache, the
+/// `gro` pin cache, the
 /// config's directory, and each of its subtrees — whichever exist — are checked and
 /// tightened by the rule every directory of the tree is made by
 /// ([`ensure_state_dir`]). Nothing is created here: a directory comes to be when
@@ -552,7 +552,7 @@ pub(crate) fn claim_state_dirs(zap_home: &Path, config_path: &Path) -> Result<()
         zap_home.join(SSH_DIR),
         zap_home
             .join("cache")
-            .join(crate::config::fgro::PIN_CACHE_DIR),
+            .join(crate::config::gro::PIN_CACHE_DIR),
         config_dir_for(zap_home, config_path),
         eval_cache_dir_for(zap_home, config_path),
         last_run_dir_for(zap_home, config_path),

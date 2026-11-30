@@ -4,7 +4,7 @@
 //! Both gates are pure functions of the evaluated config plus the operator env, so
 //! they run ahead of `check_connectivity` — which is what lets these tests assert
 //! them against an unreachable `.invalid` host without ever touching the network.
-//! Gated on `ZAP_FGRO` (config eval), like the other command-core e2e tests.
+//! Gated on `ZAP_GRO` (config eval), like the other command-core e2e tests.
 
 #![expect(
     clippy::unwrap_used,
@@ -16,7 +16,7 @@ mod scratch;
 
 use std::path::Path;
 
-use common::{fgro, fgro_available};
+use common::{gro, gro_available};
 use zap_core::commands::deploy::{DeployOptions, run_deploy_in};
 use zap_core::error::Error;
 
@@ -47,8 +47,8 @@ fn write_config(dir: &Path, body: &str) -> std::path::PathBuf {
 /// of it being a declared field: no separate check, no `DEPLOY_DOMAIN` special case.
 #[tokio::test]
 async fn deploy_wetrun_rejects_unresolved_env_refs() {
-    if !fgro_available() {
-        eprintln!("skipping deploy_wetrun_rejects_unresolved_env_refs: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping deploy_wetrun_rejects_unresolved_env_refs: ZAP_GRO not set");
         return;
     }
 
@@ -74,7 +74,7 @@ async fn deploy_wetrun_rejects_unresolved_env_refs() {
 
     let result = run_deploy_in(
         Some(home.path()),
-        fgro(),
+        gro(),
         &config_path,
         &DeployOptions {
             wetrun: true,
@@ -101,8 +101,8 @@ async fn deploy_wetrun_rejects_unresolved_env_refs() {
 /// host fails at the config boundary — no run reaches the planner in that state.
 #[tokio::test]
 async fn a_health_gate_without_a_domain_fails_to_parse() {
-    if !fgro_available() {
-        eprintln!("skipping a_health_gate_without_a_domain_fails_to_parse: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping a_health_gate_without_a_domain_fails_to_parse: ZAP_GRO not set");
         return;
     }
 
@@ -114,7 +114,7 @@ async fn a_health_gate_without_a_domain_fails_to_parse() {
     );
 
     let result =
-        zap_core::commands::run_config_validate_in(Some(home.path()), fgro(), &config_path).await;
+        zap_core::commands::run_config_validate_in(Some(home.path()), gro(), &config_path).await;
     let Err(error) = &result else {
         panic!("a health block with no `domain` must not parse; got {result:?}");
     };
@@ -132,8 +132,8 @@ async fn a_health_gate_without_a_domain_fails_to_parse() {
 /// config rather than ambient env: CI can check it.
 #[tokio::test]
 async fn a_blank_health_domain_is_caught_by_config_validate() {
-    if !fgro_available() {
-        eprintln!("skipping a_blank_health_domain_is_caught_by_config_validate: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping a_blank_health_domain_is_caught_by_config_validate: ZAP_GRO not set");
         return;
     }
 
@@ -149,7 +149,7 @@ async fn a_blank_health_domain_is_caught_by_config_validate() {
     );
 
     let result =
-        zap_core::commands::run_config_validate_in(Some(home.path()), fgro(), &config_path).await;
+        zap_core::commands::run_config_validate_in(Some(home.path()), gro(), &config_path).await;
     let Err(Error::Config(message)) = &result else {
         panic!("a blank health domain must be a structural error; got {result:?}");
     };

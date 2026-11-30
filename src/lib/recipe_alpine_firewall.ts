@@ -9,7 +9,7 @@
  * `service: 'nftables'` at plan time, so bundling them here makes the correct shape the
  * default rather than something each config has to remember.
  *
- * Pure function evaluated in zap's sandboxed config eval (`fgro eval`).
+ * Pure function evaluated in zap's sandboxed config eval (`gro eval`).
  *
  * @module
  */

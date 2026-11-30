@@ -23,7 +23,7 @@ use zap_types::text::Text;
 use zap_types::var_ref::Segment::{Ref, Text as Lit};
 use zap_types::var_ref::shown;
 
-pub(super) use super::test_fgro::{available as fgro_available, fgro};
+pub(super) use super::test_gro::{available as gro_available, gro};
 
 fn with_trigger() -> ZapConfig {
     config(&serde_json::json!([

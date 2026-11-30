@@ -1,7 +1,7 @@
 //! `zap_core` — the IO convergence engine over the pure `zap_types` plan.
 //!
 //! Everything that touches a clock, the filesystem, a process, or the network
-//! lives here: config eval (a pinned `fgro eval`), detection, the planner's
+//! lives here: config eval (a pinned `gro eval`), detection, the planner's
 //! IO half, execution over a `Connection`, secrets, the lock, the last-run
 //! report, content resolution, and event emission. The pure plan fact comes from
 //! `zap_types`.

@@ -1,6 +1,6 @@
 //! L0 eval-cache — skip the config eval on a re-validated manifest hit.
 //!
-//! `eval_config` runs `fgro` on every command that reads a config — the target-binding
+//! `eval_config` runs `gro` on every command that reads a config — the target-binding
 //! `plan`/`apply`/`detect`/`deploy` (via `commands::target::eval_target`) and the
 //! target-free `status` / `lock` / `lock --check` / `update` / `config validate` (via
 //! `commands::target::eval_untargeted`). This module skips that run: it **persists** the
@@ -19,10 +19,10 @@
 //! Everything here is **advisory**: any failure (an unreadable cache file, a write
 //! that fails) degrades to a [`Miss`](EvalCacheObservation::Miss) / no-skip or is
 //! swallowed — it must never fail a convergence run. The manifest is captured from
-//! the module graph `fgro` reported for the run ([`fuz_eval::GraphDump`]), so it reads
+//! the module graph `gro` reported for the run ([`fuz_eval::GraphDump`]), so it reads
 //! nothing of its own; only a successful eval is cached. A hit in
 //! [`Skip`](EvalCacheMode::Skip) mode runs no eval: the value it serves came from a run
-//! of the same `fgro` build over the same recorded files, which is not the same run —
+//! of the same `gro` build over the same recorded files, which is not the same run —
 //! a symbolic link retargeted moves no recorded file (`EvalInputs` lists what the key
 //! leaves out).
 //!
@@ -35,7 +35,7 @@
 //! The typed cache key — [`EvalInputs`] — and its pure re-validation policy live in
 //! [`zap_types::eval_inputs`] (the on-disk contract + pure-policy home, beside
 //! `ConfigHashInputs`); this module is the IO half: the capture from the graph, the
-//! [`DRIVER_JS`] coupling, the `fgro` hash a lookup checks, and the read/write/classify
+//! [`DRIVER_JS`] coupling, the `gro` hash a lookup checks, and the read/write/classify
 //! orchestration. [`EvalInputs::validate`] is called here with injected `hash_file` and
 //! `is_absent` closures.
 
@@ -48,8 +48,8 @@ use zap_types::eval_inputs::{
 use zap_types::schema::ZapConfig;
 
 use crate::config::DRIVER_JS;
-use crate::config::eval::{EvaluatedConfig, PinnedFgro, eval_config_raw};
-use crate::config::fgro::current_pin;
+use crate::config::eval::{EvaluatedConfig, PinnedGro, eval_config_raw};
+use crate::config::gro::current_pin;
 use crate::escape::escape_line;
 use crate::home::{eval_cache_dir_for, write_atomic};
 
@@ -130,14 +130,14 @@ pub fn mode_from_env() -> EvalCacheMode {
     }
 }
 
-/// Evaluate a config through the L0 cache, with the pinned `fgro`.
+/// Evaluate a config through the L0 cache, with the pinned `gro`.
 ///
 /// The eval entry point **every** command core uses (via `commands::target::eval_target`
 /// or `commands::target::eval_untargeted`), so no eval escapes the shadow-mismatch observation
 /// that justifies the `Shadow` default.
 ///
 /// [`Skip`](EvalCacheMode::Skip) mode tries a validated hit first (`lookup_hit`), which
-/// runs nothing: it hashes the `fgro` binary through the pin cache, and a binary that
+/// runs nothing: it hashes gro through the pin cache, and a binary that
 /// isn't the pin is no hit (the fresh eval then refuses it). Otherwise (a miss, or
 /// [`Shadow`](EvalCacheMode::Shadow) mode) it evals fresh and runs
 /// [`observe_and_persist`] to record the value + manifest. Advisory throughout: the
@@ -154,17 +154,17 @@ pub fn mode_from_env() -> EvalCacheMode {
 ///
 /// # Errors
 /// Propagates eval failures from [`eval_config_raw`] (a throwing/invalid config, an
-/// `fgro` that can't run or isn't the pin, a schema-parse failure).
+/// `gro` that can't run or isn't the pin, a schema-parse failure).
 pub async fn eval_cached(
     zap_home: Option<&Path>,
     config_path: &Path,
-    fgro: PinnedFgro<'_>,
+    gro: PinnedGro<'_>,
     mode: EvalCacheMode,
     bust: bool,
 ) -> crate::error::Result<ZapConfig> {
     if !bust
         && mode == EvalCacheMode::Skip
-        && let Some(cached) = lookup_hit(zap_home, config_path, fgro).await
+        && let Some(cached) = lookup_hit(zap_home, config_path, gro).await
     {
         if std::env::var_os("ZAP_EVAL_CACHE_LOG").is_some() {
             log_line(&skipped_line(config_path));
@@ -175,13 +175,13 @@ pub async fn eval_cached(
     // compare. On a Skip miss this re-validates the manifest a second time inside
     // `observe_and_persist`'s classify — negligible (a few file re-hashes) next to the
     // eval we just paid, and it keeps one persistence path.
-    let fresh = eval_config_raw(config_path, fgro).await?;
+    let fresh = eval_config_raw(config_path, gro).await?;
     observe_and_persist(zap_home, config_path, &fresh);
     Ok(fresh.config)
 }
 
 /// Skip-mode hit lookup: a validated cached `ZapConfig`, or `None` (a miss — the
-/// caller evals fresh). **Runs nothing**: it hashes the `fgro` binary (through the pin
+/// caller evals fresh). **Runs nothing**: it hashes gro (through the pin
 /// cache, so an unchanged binary is a `stat`) and re-checks the manifest's files.
 ///
 /// The binary must hash to the pin: a hit then serves only what that build computed,
@@ -189,12 +189,12 @@ pub async fn eval_cached(
 async fn lookup_hit(
     zap_home: Option<&Path>,
     config_path: &Path,
-    fgro: PinnedFgro<'_>,
+    gro: PinnedGro<'_>,
 ) -> Option<ZapConfig> {
     let dir = eval_cache_dir_for(zap_home?, config_path);
     let canonical = std::fs::canonicalize(config_path).ok()?;
-    let now_fgro = current_pin(fgro.path, fgro.pin_cache).await.ok()?;
-    if now_fgro != *fgro.pin {
+    let now_gro = current_pin(gro.path, gro.pin_cache).await.ok()?;
+    if now_gro != *gro.pin {
         return None;
     }
     cached_hit(
@@ -202,7 +202,7 @@ async fn lookup_hit(
         &EvalKey {
             config_path: &canonical.to_string_lossy(),
             driver_blake3: &driver_blake3(),
-            fgro_blake3: now_fgro.as_str(),
+            gro_blake3: now_gro.as_str(),
             jit: JIT,
         },
     )
@@ -216,7 +216,7 @@ fn cached_hit(dir: &Path, now: &EvalKey<'_>) -> Option<ZapConfig> {
     read_cached_config(dir, &manifest).ok()
 }
 
-/// blake3 hex of the embedded [`DRIVER_JS`] driver — the hash `fgro`'s envelope names.
+/// blake3 hex of the embedded [`DRIVER_JS`] driver — the hash `gro`'s envelope names.
 #[must_use]
 pub fn driver_blake3() -> String {
     blake3::hash(DRIVER_JS.as_bytes()).to_hex().to_string()
@@ -227,7 +227,7 @@ pub fn driver_blake3() -> String {
 /// The `Shadow` orchestration (see the module docs). `config_path` is the path as
 /// given, which names the cache directory; `fresh` is the eval that just ran: its
 /// parsed config, its value (persisted as the cache value), the canonical path it
-/// evaluated, the graph the manifest captures, and the `fgro` build it ran on.
+/// evaluated, the graph the manifest captures, and the gro it ran on.
 /// Advisory — every failure degrades to a `Miss` or is swallowed; this never returns
 /// an error.
 pub fn observe_and_persist(
@@ -257,7 +257,7 @@ fn fresh_key<'a>(fresh: &'a EvaluatedConfig, config_path: &'a str, driver: &'a s
     EvalKey {
         config_path,
         driver_blake3: driver,
-        fgro_blake3: fresh.fgro_blake3.as_str(),
+        gro_blake3: fresh.gro_blake3.as_str(),
         jit: JIT,
     }
 }
@@ -319,7 +319,7 @@ fn capture(fresh: &EvaluatedConfig, value: blake3::Hash) -> Option<EvalInputs> {
         eval_cache_version: EVAL_CACHE_VERSION,
         config_path: fresh.config_path.to_string_lossy().into_owned(),
         driver_blake3: driver_blake3(),
-        fgro_blake3: fresh.fgro_blake3.as_str().to_owned(),
+        gro_blake3: fresh.gro_blake3.as_str().to_owned(),
         jit: JIT,
         entries,
         absent,
@@ -327,7 +327,7 @@ fn capture(fresh: &EvaluatedConfig, value: blake3::Hash) -> Option<EvalInputs> {
     })
 }
 
-/// The inputs `graph` records: each module (by the blake3 of the bytes `fgro` read for
+/// The inputs `graph` records: each module (by the blake3 of the bytes `gro` read for
 /// it), each consulted `package.json` with the fields read of it, and each absent path —
 /// every id's path taken from `local.paths`, a module's under its id cut at the first
 /// `?` or `#`.
@@ -506,16 +506,16 @@ mod tests {
     /// The config every seeded manifest is for.
     const CONFIG: &str = "/test/zap.ts";
 
-    /// The `fgro` build every seeded manifest is for.
-    fn fgro_pin() -> ContentHash {
+    /// `gro` every seeded manifest is for.
+    fn gro_pin() -> ContentHash {
         ContentHash::new("f".repeat(64)).unwrap()
     }
 
-    fn now<'a>(config: &'a str, fgro: &'a str, driver: &'a str) -> EvalKey<'a> {
+    fn now<'a>(config: &'a str, gro: &'a str, driver: &'a str) -> EvalKey<'a> {
         EvalKey {
             config_path: config,
             driver_blake3: driver,
-            fgro_blake3: fgro,
+            gro_blake3: gro,
             jit: false,
         }
     }
@@ -543,7 +543,7 @@ mod tests {
             value_json: String::new(),
             config_path: PathBuf::from(CONFIG),
             graph: graph(),
-            fgro_blake3: fgro_pin(),
+            gro_blake3: gro_pin(),
         }
     }
 
@@ -674,7 +674,7 @@ mod tests {
             eval_cache_version: EVAL_CACHE_VERSION,
             config_path: CONFIG.to_owned(),
             driver_blake3: driver.to_owned(),
-            fgro_blake3: fgro_pin().as_str().to_owned(),
+            gro_blake3: gro_pin().as_str().to_owned(),
             jit: false,
             entries: vec![InputEntry {
                 id: "project:zap.ts".to_owned(),
@@ -704,8 +704,8 @@ mod tests {
     }
 
     fn hit(dir: &Path, config: &str) -> Option<ZapConfig> {
-        let fgro = fgro_pin();
-        cached_hit(dir, &now(config, fgro.as_str(), &driver_blake3()))
+        let gro = gro_pin();
+        cached_hit(dir, &now(config, gro.as_str(), &driver_blake3()))
     }
 
     /// A value another build cached is never served: its manifest names that build's
@@ -757,9 +757,9 @@ mod tests {
         }
     }
 
-    /// A value another fgro build computed is never served.
+    /// A value another gro computed is never served.
     #[test]
-    fn a_value_another_fgro_computed_is_never_served() {
+    fn a_value_another_gro_computed_is_never_served() {
         let dir = tempfile::tempdir().unwrap();
         let module = dir.path().join("zap.ts");
         std::fs::write(&module, b"export default () => {};").unwrap();

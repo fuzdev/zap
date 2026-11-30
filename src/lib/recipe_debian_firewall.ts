@@ -5,7 +5,7 @@
  * ufw persists its own rules across reboot (`ufw --force enable`), so — unlike the
  * Alpine/nftables sibling — this needs no companion persistence service.
  *
- * Pure function evaluated in zap's sandboxed config eval (`fgro eval`).
+ * Pure function evaluated in zap's sandboxed config eval (`gro eval`).
  *
  * @module
  */

@@ -10,7 +10,7 @@
 //!   should leave in it (`warms`). A reference in a fixture reads a variable cargo sets
 //!   for every test run (`CARGO_PKG_NAME` is `zap_core`), since tests can't set
 //!   their own. Fixtures are hand-authored.
-//! - **End-to-end** (fgro-gated): `run_detect_in` against the local machine with
+//! - **End-to-end** (gro-gated): `run_detect_in` against the local machine with
 //!   `~/.zap` pointed at a tempdir, proving eval → detect → the last-run report, and
 //!   that detection never reads a report back.
 
@@ -19,7 +19,7 @@ mod scratch;
 
 use std::collections::BTreeMap;
 
-use common::{fgro, fgro_available};
+use common::{gro, gro_available};
 use serde::Deserialize;
 
 use zap_core::connection::{CommandOutput, Connection, MockConnection};
@@ -242,8 +242,8 @@ async fn detection_goldens() {
 
 #[tokio::test]
 async fn run_detect_in_local_end_to_end() {
-    if !fgro_available() {
-        eprintln!("skipping run_detect_in_local_end_to_end: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping run_detect_in_local_end_to_end: ZAP_GRO not set");
         return;
     }
     let proj = scratch::tempdir().unwrap();
@@ -293,7 +293,7 @@ export default (zap) => {
     write_last_run(home.path(), &config_path, &stale).unwrap();
     let report = zap_core::commands::detect::run_detect_in(
         Some(home.path()),
-        fgro(),
+        gro(),
         &config_path,
         false,
         false,

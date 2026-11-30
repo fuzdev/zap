@@ -144,12 +144,12 @@ export default (zap) => {
 };
 ```
 
-Drive it, with `ZAP_FGRO` set to your `fgro` copy
-([install.md](./install.md#getting-fgro)). The `env` prefix works in every shell; in `bash` or `zsh` you can also
+Drive it, with `ZAP_GRO` set to your copy of gro
+([install.md](./install.md#getting-gro)). The `env` prefix works in every shell; in `bash` or `zsh` you can also
 write the assignments inline, as `ALPINE_HOST=… ALPINE_USER=… zap …`:
 
 ```sh
-env ALPINE_HOST=<vm-ip> ALPINE_USER=ops zap lock            # pin the fgro build ZAP_FGRO names
+env ALPINE_HOST=<vm-ip> ALPINE_USER=ops zap lock            # pin the gro ZAP_GRO names
 env ALPINE_HOST=<vm-ip> ALPINE_USER=ops zap detect          # probe sanity
 env ALPINE_HOST=<vm-ip> ALPINE_USER=ops zap apply           # dry-run: see the plan
 env ALPINE_HOST=<vm-ip> ALPINE_USER=ops zap apply --wetrun  # converge

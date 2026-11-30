@@ -1,7 +1,7 @@
 # Getting started
 
 Two walks: your own machine first, then a server over SSH. Each takes a few
-minutes. [Install](./install.md) Zap and `fgro` before you start.
+minutes. [Install](./install.md) Zap and `gro` before you start.
 
 ## 1. Your own machine
 
@@ -31,12 +31,12 @@ A config is a function. It receives a builder and declares a target and
 resources; it returns nothing. Every resource has an `id` you choose, which is
 how other resources and Zap's output refer to it.
 
-**Pin the evaluator.** `zap lock` records the `fgro` build that evaluates the
+**Pin the evaluator.** `zap lock` records the gro that evaluates the
 config in `zap.lock`; every other command that reads the config refuses until it does:
 
 ```
 $ zap lock
-pinned fgro c8a3d0effbcb7ca4540fa9197dfff499c385547b10cff6931644d6450446dcb7
+pinned gro c8a3d0effbcb7ca4540fa9197dfff499c385547b10cff6931644d6450446dcb7
 wrote zap.lock (no eligible resources)
 ```
 
@@ -269,7 +269,7 @@ shows the drift. That loop, plan then wetrun, is all of Zap.
 | File | Commit? |
 |---|---|
 | `zap.ts` | yes |
-| `zap.lock` | yes, it records the `fgro` build and any fetched bytes you approved |
+| `zap.lock` | yes, it records gro and any fetched bytes you approved |
 | `zap.env` and friends | **no**; commit a `.example` |
 | `~/.zap/` | no, it's your machine's cache and last-run reports |
 

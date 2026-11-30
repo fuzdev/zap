@@ -4,7 +4,7 @@
 //! Covers the wiring the library/integration tests can't reach: that
 //! `ZAP_EVAL_CACHE=skip` actually serves a spawn-free hit end to end, that `--no-cache`
 //! forces a fresh eval over that posture, and that an unknown flag is a usage error
-//! (exit 2). Requires `ZAP_FGRO` (config eval); checks nothing without it, where
+//! (exit 2). Requires `ZAP_GRO` (config eval); checks nothing without it, where
 //! `required_programs.rs` fails.
 //! `ZAP_EVAL_CACHE_LOG=1` makes the L0 verdict observable on stderr.
 
@@ -19,7 +19,7 @@ mod scratch;
 use std::path::Path;
 use std::process::{Command, Output};
 
-use common::fgro_available;
+use common::gro_available;
 
 /// Run `zap plan <config>` with `home` as its `HOME`, its working directory and the
 /// parent of its `ZAP_HOME` — nothing of the developer's own — the L0 log on, and the
@@ -43,8 +43,8 @@ fn stderr(output: &Output) -> String {
 
 #[test]
 fn no_cache_busts_the_l0_skip_hit() {
-    if !fgro_available() {
-        eprintln!("skipping no_cache_busts_the_l0_skip_hit: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping no_cache_busts_the_l0_skip_hit: ZAP_GRO not set");
         return;
     }
     let proj = scratch::tempdir().unwrap();
@@ -99,12 +99,12 @@ export default (zap) => {{
     );
 }
 
-/// Neither a `deno.lock` nor a `deno.json` is an input of the evaluation — `fgro` reads
+/// Neither a `deno.lock` nor a `deno.json` is an input of the evaluation — `gro` reads
 /// neither — so an edit to either leaves a hit a hit, one that doesn't parse included.
 #[test]
 fn a_lockfile_or_deno_json_edit_keeps_the_hit() {
-    if !fgro_available() {
-        eprintln!("skipping a_lockfile_or_deno_json_edit_keeps_the_hit: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping a_lockfile_or_deno_json_edit_keeps_the_hit: ZAP_GRO not set");
         return;
     }
     let proj = scratch::tempdir().unwrap();
@@ -171,7 +171,7 @@ fn a_lockfile_or_deno_json_edit_keeps_the_hit() {
 
 #[test]
 fn an_unknown_flag_is_a_usage_error() {
-    // No fgro needed — argument parsing fails before anything spawns.
+    // No gro needed — argument parsing fails before anything spawns.
     let proj = scratch::tempdir().unwrap();
     let home = scratch::tempdir().unwrap();
     let config = proj.path().join("zap.ts");

@@ -30,7 +30,7 @@ const CHURN: &[&str] = &[
     // the harness's own dir on the VM: the local suite's bundle and its ZAP_HOMEs
     "/home/ops/.zapdiff-harness",
     // the user's own cache on the VM: the local suite's zap runs there as `ops`, and
-    // `fgro` evaluates with no module cache, so nothing of the eval lands here; kept
+    // `gro` evaluates with no module cache, so nothing of the eval lands here; kept
     // pruned for what the login session's tools write
     "/home/ops/.cache",
     // the postgres server's own data files (stats, WAL) under a running cluster
@@ -60,7 +60,7 @@ const MISSING_ROOT: &str = "@@zapdiff missing-root ";
 /// - iptables-nft rule counters (`nft list ruleset` shows ufw's `ip filter` tables
 ///   on Alpine, where ufw runs beside the nftables table): they count the harness's
 ///   own traffic;
-/// - `/proc/swaps`' `Used` column: it moves when the local suite's zap and fgro runs
+/// - `/proc/swaps`' `Used` column: it moves when the local suite's zap and gro runs
 ///   press the guest's memory;
 /// - `user@<uid>.service`: the login user's systemd manager, restarted between the
 ///   harness's own ssh sessions.
@@ -382,7 +382,7 @@ pub fn compare_locks(oracle: &[u8], candidate: &[u8]) -> Result<LockComparison, 
             oracle.version, candidate.version
         ));
     }
-    // both evaluate with the one fgro the harness gives them, so both pin it
+    // both evaluate with the one gro the harness gives them, so both pin it
     if oracle.toolchain != candidate.toolchain {
         comparison.pins.push(format!(
             "toolchain: oracle {} vs candidate {}",
@@ -427,7 +427,7 @@ pub fn compare_locks(oracle: &[u8], candidate: &[u8]) -> Result<LockComparison, 
 /// The fields of a `zap.lock` that [`compare_locks`] reads.
 struct ParsedLock {
     version: u64,
-    /// `toolchain.fgro_blake3`, when the lock pins one.
+    /// `toolchain.gro_blake3`, when the lock pins one.
     toolchain: Option<String>,
     entries: BTreeMap<String, ParsedEntry>,
 }
@@ -482,7 +482,7 @@ fn parse_lock(side: &str, lock: &[u8]) -> Result<ParsedLock, String> {
         .collect::<Result<_, String>>()?;
     let toolchain = value
         .get("toolchain")
-        .and_then(|toolchain| toolchain.get("fgro_blake3"))
+        .and_then(|toolchain| toolchain.get("gro_blake3"))
         .and_then(serde_json::Value::as_str)
         .map(str::to_owned);
     Ok(ParsedLock {
@@ -575,7 +575,7 @@ mod tests {
         );
     }
 
-    /// Both binaries evaluate with one `fgro`, so a toolchain pin that differs — or
+    /// Both binaries evaluate with one `gro`, so a toolchain pin that differs — or
     /// is missing on one side — is a pin difference; an edit keeps the pin.
     #[test]
     fn a_toolchain_pin_difference_is_a_pin_difference() {
@@ -584,7 +584,7 @@ mod tests {
                 serde_json::from_slice(&lock(2, (&hex('a'), "p1"), (&hex('b'), "p2")))
                     .expect("json");
             if let Some(pin) = pin {
-                value["toolchain"] = serde_json::json!({"fgro_blake3": pin});
+                value["toolchain"] = serde_json::json!({"gro_blake3": pin});
             }
             serde_json::to_vec(&value).expect("json")
         };
@@ -606,7 +606,7 @@ mod tests {
         );
         let edited = edit_lock(&pinned(Some("f1")), &["blob-tracked"], &[]).expect("edit");
         let value: serde_json::Value = serde_json::from_slice(&edited).expect("json");
-        assert_eq!(value["toolchain"]["fgro_blake3"], "f1");
+        assert_eq!(value["toolchain"]["gro_blake3"], "f1");
     }
 
     #[test]

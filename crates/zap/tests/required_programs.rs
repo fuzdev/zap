@@ -3,8 +3,8 @@
 //! so a suite that skipped those tests can't pass unnoticed. Setting a program's
 //! variable to `1` accepts its absence.
 //!
-//! `fgro` is not looked up on `PATH`: the tests that evaluate a config run the build
-//! `ZAP_FGRO` names, as `zap` itself does, so that is what is checked.
+//! `gro` is not looked up on `PATH`: the tests that evaluate a config run the build
+//! `ZAP_GRO` names, as `zap` itself does, so that is what is checked.
 
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -36,10 +36,10 @@ fn the_programs_the_gated_tests_run_are_installed() {
 }
 
 #[test]
-fn the_fgro_the_eval_tests_run_is_named() {
-    let named = std::env::var_os("ZAP_FGRO").filter(|path| Path::new(path).is_absolute());
-    let runs = named.as_ref().is_some_and(|fgro| {
-        Command::new(fgro)
+fn the_gro_the_eval_tests_run_is_named() {
+    let named = std::env::var_os("ZAP_GRO").filter(|path| Path::new(path).is_absolute());
+    let runs = named.as_ref().is_some_and(|gro| {
+        Command::new(gro)
             .arg("--version")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -47,10 +47,10 @@ fn the_fgro_the_eval_tests_run_is_named() {
             .status()
             .is_ok_and(|status| status.success())
     });
-    let allowed = std::env::var_os("ZAP_TEST_ALLOW_NO_FGRO").is_some_and(|value| value == "1");
+    let allowed = std::env::var_os("ZAP_TEST_ALLOW_NO_GRO").is_some_and(|value| value == "1");
     assert!(
         runs || allowed,
-        "ZAP_FGRO doesn't name an fgro build by an absolute path, so the tests that evaluate \
-         a config checked nothing — set it (or ZAP_TEST_ALLOW_NO_FGRO=1)"
+        "ZAP_GRO doesn't name a gro by an absolute path, so the tests that evaluate \
+         a config checked nothing — set it (or ZAP_TEST_ALLOW_NO_GRO=1)"
     );
 }

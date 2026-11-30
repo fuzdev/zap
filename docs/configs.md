@@ -165,7 +165,7 @@ zap.service({id: 'app', service: 'app', enabled: true, restart_on: ['env-file']}
 
 ## The sandbox
 
-Your config runs in `fgro eval`, Gro's runtime, with no network, no writes, and
+Your config runs in `gro eval`, Gro's runtime, with no network, no writes, and
 no environment: it can compute and import, and that is all. These rules shape
 how you write one:
 

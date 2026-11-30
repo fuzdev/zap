@@ -4,7 +4,7 @@
 // for root-owned and root-only paths. The SSH kitchen sink (`../debian/zap.ts`)
 // provides the host prerequisites (jq, postgres, the sleeper service, and the
 // harness's test CA in the trust store: this zap fetches `ZAPDIFF_CONTENT` over https
-// from the dev machine); the bundle carries the `fgro` it evaluates with.
+// from the dev machine); the bundle carries the `gro` it evaluates with.
 //
 // Host-global kinds the SSH fixture already owns (firewall, swap, apt_repo) and the
 // kinds that fetch for a build or on the target (build, installer) are covered over

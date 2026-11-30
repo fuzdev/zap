@@ -170,7 +170,7 @@ package and service managers. [targets.md](./targets.md)
 `hostname` in an nginx `server_name` can't end the directive.
 [resources.md](./resources.md#content)
 
-**Toolchain pin** — the `fgro` build a config is evaluated with, recorded in
+**Toolchain pin** — the gro a config is evaluated with, recorded in
 `zap.lock` by `zap lock`; a missing or mismatched pin refuses.
 [lock.md](./lock.md#the-toolchain-pin)
 
@@ -217,6 +217,6 @@ the read-only commands so its resource holds. [lock.md](./lock.md#who-writes-who
 [lock.md](./lock.md)
 
 **`~/.zap`** — the operator-side state directory (or `$ZAP_HOME`): caches,
-last-run reports, deploy previews, SSH sockets; the installed binary stays in
+last-run reports, deploy previews, SSH sockets; the installed gro stays in
 `~/.zap/bin`. Never part of the plan.
 [lock.md](./lock.md#on-disk-state)

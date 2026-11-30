@@ -13,51 +13,54 @@ read and every write.
 
 ## The toolchain pin
 
-Every command but `zap lock` evaluates the config only with the `fgro` build
+Every command but `zap lock` evaluates the config only with the gro
 (Gro's runtime) whose blake3 the lock's `toolchain` records:
 
 ```json
 {
-  "version": 3,
+  "version": 4,
   "toolchain": {
-    "fgro_blake3": "…"
+    "gro_blake3": "…"
   },
   "entries": {}
 }
 ```
 
-`zap lock` writes it: it hashes the binary `--fgro` or `ZAP_FGRO` names,
-evaluates the config with that binary, and records its blake3, whatever the
+`zap lock` writes it: it hashes the gro that `--gro` or `ZAP_GRO` names,
+evaluates the config with it, and records its blake3, whatever the
 lock pinned before. It prints the pin, and the one it replaced when the pin
 moved:
 
 ```
 $ zap lock
-pinned fgro d5d10656aab9b1126949c67260afe0f06fbb208230306efd245186f2c4462c22
+pinned gro d5d10656aab9b1126949c67260afe0f06fbb208230306efd245186f2c4462c22
 wrote zap.lock (no eligible resources)
 ```
 
-A moved pin reads `pinned fgro <new> (was <old>)`. Every other command reads the
+A moved pin reads `pinned gro <new> (was <old>)`. Every other command reads the
 pin before it evaluates:
 
 - **no pin**, because there is no lock or no `zap lock` has pinned one in it,
   refuses the evaluation, exit 2, saying to run `zap lock`;
-- **a binary that hashes to something else** refuses, exit 2: run `zap lock` to
-  pin the build you mean to use, or point `--fgro` at the pinned one.
+- **a gro that hashes to something else** refuses, exit 2: run `zap lock` to
+  pin the one you mean to use, or point `--gro` at the pinned one.
   `zap update` doesn't re-pin it: moving the evaluator is `zap lock`'s alone, so
   it shows up in the lock's diff by itself;
-- `zap lock --check` reports a binary off its pin as a stale toolchain pin, exit
+- `zap lock --check` reports a gro off its pin as a stale toolchain pin, exit
   1, and evaluates nothing, so the entries go unchecked until it is pinned.
 
-A build of `fgro` is not reproducible across machines, so the pin names one
-binary: another machine evaluates the config only with a copy of the same
+A build of gro is not reproducible across machines, so the pin names one
+build: another machine evaluates the config only with a copy of the same
 bytes, or after its own `zap lock`, which shows in the lock's diff. An
-unchanged binary isn't hashed in full on every command
+unchanged gro isn't hashed in full on every command
 ([On-disk state](#on-disk-state)).
 
 A `"version": 1` lock has no toolchain pin: it reads, and every command refuses
-until `zap lock` rewrites it. A `"version": 2` lock reads as it is; the next
-write records it as version 3, which a `zap` build that reads only version 2 refuses. A
+until `zap lock` rewrites it. A `"version": 2` or `3` lock that pins a toolchain
+names its pin `fgro_blake3`, which this `zap` doesn't read: every command but
+a plain `zap lock` refuses it (`zap lock --check` included), exit 2, with a hint to run `zap lock`, which rebuilds it
+as version 4. `zap lock` re-resolves every entry as it rebuilds, so an entry
+whose upstream moved gets a new pin: check the lock's diff. A
 lock with a `version` newer than this `zap` reads is refused, `zap lock`
 included.
 
@@ -83,9 +86,9 @@ diff before committing both.
 
 ```json
 {
-  "version": 3,
+  "version": 4,
   "toolchain": {
-    "fgro_blake3": "…"
+    "gro_blake3": "…"
   },
   "entries": {
     "pgdg": {
@@ -208,7 +211,7 @@ replaced, and a lock Zap can't create says its directory isn't writable. A
   re-mints every entry, drops orphans, rewrites the file. All or nothing. The
   only verb that prunes, and the only one that moves the toolchain pin.
 - **`zap lock --check`**: offline classification, no network, no detection,
-  after the toolchain pin is checked against the binary.
+  after the toolchain pin is checked against gro.
 - **`zap update [ids…]`**: re-fetch the named resources, or all tracked ones.
   An entry is rewritten when its pin advanced _or_ when its `config_hash` was
   stale (same bytes, edited resource), so the `zap update <id>` the stale error
@@ -262,20 +265,20 @@ the records in it decide what a wetrun may execute:
 | Path | Holds |
 |---|---|
 | `bin/zap` | the installed binary |
-| `bin/fgro` | where [install.md](./install.md#getting-fgro) suggests keeping the `fgro` build `ZAP_FGRO` names, apart from Gro's build output; Zap never writes it |
+| `bin/fgro` | where [install.md](./install.md#getting-gro) suggests keeping the gro `ZAP_GRO` names, apart from Gro's build output; Zap never writes it |
 | `cache/<config-slug>/last_run/<host>.json` | the last-run report for this config on this host, latest only. A host that isn't a safe file name (a path separator, say) is filed as `host-<short-hash>.json`. No report is kept for a host that resolves through a masked reference. |
 | `cache/<config-slug>/deploy_preview/<host>.json` | the deploy preview for this config on this host: the `plan_hash` the last `zap deploy` dry run (or refused wetrun) showed, when, and which pass. Withdrawn by a deploy wetrun before its first step. |
-| `cache/<config-slug>/eval/` | the eval cache: the config's evaluated JSON beside a manifest of its path, the driver and `fgro` build it ran on, each file the evaluation read with its blake3, each path a resolution found empty, and the evaluated JSON's own blake3; an entry is served only for the config it was evaluated from, and only the JSON its manifest names. See `ZAP_EVAL_CACHE` in [cli.md](./cli.md#environment-variables-zap-reads); `--no-cache` bypasses it. |
-| `cache/fgro_pins/` | the `fgro` binary's blake3, keyed by the file's inode, size and times, so an unchanged binary isn't hashed in full on every command ([The toolchain pin](#the-toolchain-pin)) |
+| `cache/<config-slug>/eval/` | the eval cache: the config's evaluated JSON beside a manifest of its path, the driver and gro it ran on, each file the evaluation read with its blake3, each path a resolution found empty, and the evaluated JSON's own blake3; an entry is served only for the config it was evaluated from, and only the JSON its manifest names. See `ZAP_EVAL_CACHE` in [cli.md](./cli.md#environment-variables-zap-reads); `--no-cache` bypasses it. |
+| `cache/gro_pins/` | gro's blake3, keyed by the file's inode, size and times, so an unchanged gro isn't hashed in full on every command ([The toolchain pin](#the-toolchain-pin)) |
 | `cache/files/<blake3>/<name>` | the content cache: bytes for `remote` files and `build` sources, by content address, checked against their blake3 on every read |
 | `ssh/` | SSH `ControlMaster` sockets for remote targets ([targets.md](./targets.md#how-zap-reaches-a-remote-host)) |
 
 `bin/` is always `~/.zap/bin`: `cargo xtask install` doesn't read `ZAP_HOME`.
 
-`ZAP_FGRO`, which names the `fgro` binary every config is evaluated with, is held
+`ZAP_GRO`, which names the gro every config is evaluated with, is held
 tighter than `ZAP_HOME`: it must be an absolute path, and an empty one is an
 error (exit 2), not an unset one, since it names what runs your config
-([install.md](./install.md#getting-fgro)). Under `sudo`, the state home, pin
+([install.md](./install.md#getting-gro)). Under `sudo`, the state home, pin
 cache included, is the one `sudo`'s `HOME` gives Zap.
 
 None of this is part of the declared state or the plan hash, and none of it

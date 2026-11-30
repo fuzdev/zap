@@ -4,7 +4,7 @@
 //! The default config path is the bare `zap.ts`, so its lock is the bare `zap.lock`:
 //! a path with no directory component, written into the working directory. Hermetic:
 //! no tracked resource (so no fetch), a local target that is never contacted, and
-//! `ZAP_HOME` / `HOME` in a temp dir. Requires `ZAP_FGRO` (config eval), which the
+//! `ZAP_HOME` / `HOME` in a temp dir. Requires `ZAP_GRO` (config eval), which the
 //! binary reads too; skips cleanly without it.
 
 mod common;
@@ -12,12 +12,12 @@ mod scratch;
 
 use std::process::Command;
 
-use common::fgro_available;
+use common::gro_available;
 
 #[test]
 fn lock_writes_beside_a_config_named_by_its_file_name() {
-    if !fgro_available() {
-        eprintln!("skipping lock_writes_beside_a_config_named_by_its_file_name: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping lock_writes_beside_a_config_named_by_its_file_name: ZAP_GRO not set");
         return;
     }
     let proj = scratch::tempdir().unwrap();
@@ -46,7 +46,7 @@ fn lock_writes_beside_a_config_named_by_its_file_name() {
         let lock = std::fs::read_to_string(proj.path().join("zap.lock")).unwrap();
         assert!(lock.contains("\"entries\": {}"), "{lock}");
         assert!(
-            lock.contains("\"toolchain\": {\n    \"fgro_blake3\": \""),
+            lock.contains("\"toolchain\": {\n    \"gro_blake3\": \""),
             "{lock}"
         );
         std::fs::remove_file(proj.path().join("zap.lock")).unwrap();
@@ -70,8 +70,8 @@ fn lock_writes_beside_a_config_named_by_its_file_name() {
 /// `/dev/full`; skips without it.
 #[test]
 fn a_report_that_could_not_be_written_fails_only_an_answer_end_to_end() {
-    if !fgro_available() {
-        eprintln!("skipping a_report_that_could_not_be_written…: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping a_report_that_could_not_be_written…: ZAP_GRO not set");
         return;
     }
     if !std::path::Path::new("/dev/full").exists() {

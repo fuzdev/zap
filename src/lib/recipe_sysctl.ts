@@ -17,7 +17,7 @@
  * `systemd-sysctl`, OpenRC's `sysctl` service in the `boot` runlevel), and both
  * `sysctl` commands (procps and BusyBox) load a file with `-p`.
  *
- * Pure functions evaluated in zap's sandboxed config eval (`fgro eval`: no I/O,
+ * Pure functions evaluated in zap's sandboxed config eval (`gro eval`: no I/O,
  * clock, or randomness); the output is deterministic.
  *
  * The caller writes the file and orders the script after it, both from one options

@@ -10,35 +10,35 @@
 
 use std::sync::OnceLock;
 
-use zap_core::config::eval::PinnedFgro;
+use zap_core::config::eval::PinnedGro;
 use zap_types::plan::{LocalAccount, Machine};
 use zap_types::scalar::ContentHash;
 
 use crate::scratch;
 
-pub use crate::scratch::fgro;
+pub use crate::scratch::gro;
 
-/// Is there a test `fgro` (`ZAP_FGRO`)? The config-eval tests require it and check
+/// Is there a test `gro` (`ZAP_GRO`)? The config-eval tests require it and check
 /// nothing without it; `required_programs.rs` is the test that fails there.
-pub fn fgro_available() -> bool {
-    fgro().is_some()
+pub fn gro_available() -> bool {
+    gro().is_some()
 }
 
-/// The test `fgro` with its pin and no pin cache, for a direct `eval_config`. Panics
-/// without a test `fgro`: call it only past an [`fgro_available`] gate.
-pub fn pinned() -> PinnedFgro<'static> {
+/// The test `gro` with its pin and no pin cache, for a direct `eval_config`. Panics
+/// without a test `gro`: call it only past an [`gro_available`] gate.
+pub fn pinned() -> PinnedGro<'static> {
     static PIN: OnceLock<ContentHash> = OnceLock::new();
-    PinnedFgro {
-        path: fgro().expect("ZAP_FGRO names an fgro build"),
-        pin: PIN.get_or_init(|| ContentHash::new(scratch::fgro_pin()).expect("a blake3")),
+    PinnedGro {
+        path: gro().expect("ZAP_GRO names a gro"),
+        pin: PIN.get_or_init(|| ContentHash::new(scratch::gro_pin()).expect("a blake3")),
         pin_cache: None,
     }
 }
 
-/// The test `fgro`'s toolchain pin, for a lock a test writes itself.
+/// The test `gro`'s toolchain pin, for a lock a test writes itself.
 pub fn toolchain() -> Option<zap_types::lock::Toolchain> {
-    fgro_available().then(|| zap_types::lock::Toolchain {
-        fgro_blake3: ContentHash::new(scratch::fgro_pin()).expect("a blake3"),
+    gro_available().then(|| zap_types::lock::Toolchain {
+        gro_blake3: ContentHash::new(scratch::gro_pin()).expect("a blake3"),
     })
 }
 

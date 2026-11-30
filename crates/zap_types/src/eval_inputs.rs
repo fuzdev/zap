@@ -3,7 +3,7 @@
 //!
 //! [`EvalInputs`] names every input captured into the L0 cache key: the config it
 //! evaluated, the driver's blake3 (the embedded eval driver in `zap_core::config`),
-//! the pinned `fgro` binary's blake3, whether the JIT ran, the files the run read
+//! the pinned gro's blake3, whether the JIT ran, the files the run read
 //! (each module and each `package.json` a resolution consulted, as an
 //! [`InputEntry`] with its blake3), the paths a resolution went past finding nothing
 //! ([`AbsentEntry`]), and the [`EVAL_CACHE_VERSION`] domain separator. Everything
@@ -12,7 +12,7 @@
 //!
 //! Unlike `ConfigHashInputs` (which forward-*hashes* its captured fields), `EvalInputs`
 //! is **re-validated**: you cannot hash the transitive import graph without loading the
-//! modules — the eval the cache exists to skip — so on a miss the graph `fgro`
+//! modules — the eval the cache exists to skip — so on a miss the graph `gro`
 //! reported is recorded and on the next run re-checked, cargo/ninja-shaped.
 //! [`EvalInputs::validate`] is that re-validation; it serves a hit iff every key term
 //! still matches.
@@ -20,7 +20,7 @@
 //! **Pure** like the rest of `zap_types`: the file re-hashing and the absence check are
 //! *injected* as closures (mirroring `ConfigHashInputs`'s injected `resolve`), so the
 //! filesystem IO lives in `zap_core` while the validity policy is testable here as data.
-//! Capture — reading `fgro`'s module graph — is the IO half, in
+//! Capture — reading `gro`'s module graph — is the IO half, in
 //! `zap_core::config::eval_cache`. The persisted shape (`eval/manifest.json`) is an
 //! on-disk contract, the same role [`LastRun`](crate::last_run::LastRun) plays for the
 //! last-run report, which is why this typed value lives in `zap_types`.
@@ -43,14 +43,14 @@ use serde::{Deserialize, Serialize};
 /// cheap escape a resource-hash bump gives the lock.
 ///
 /// It also stands for everything about the evaluation the key has no term of its own
-/// for: the arguments `fuz_eval` runs `fgro` with (the timeout among them), and which of
+/// for: the arguments `fuz_eval` runs `gro` with (the timeout among them), and which of
 /// the graph's records the manifest takes as inputs. An entry written under one
 /// invocation re-validates as a hit under another, so a change to either moves this
 /// number with it.
-pub const EVAL_CACHE_VERSION: u32 = 10;
+pub const EVAL_CACHE_VERSION: u32 = 11;
 
 /// Why a file is among the inputs: a module the run loaded, or a `package.json` a
-/// resolution read, with the fields it read (`fgro`'s graph `consulted`).
+/// resolution read, with the fields it read (`gro`'s graph `consulted`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum InputRole {
@@ -88,7 +88,7 @@ pub enum PackageJsonField {
 /// One input file the run read, and the blake3 of the bytes it read. Re-hashed on the
 /// next run; a changed hash (or a vanished file) is a miss.
 ///
-/// `path` is **absolute**: it is `fgro`'s own record of where the id lives, so a
+/// `path` is **absolute**: it is `gro`'s own record of where the id lives, so a
 /// re-validation re-hashes the same file regardless of the run's working directory.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -121,7 +121,7 @@ pub struct AbsentEntry {
 /// re-validatable value the cache bets on.
 ///
 /// Everything **not** represented here is, by construction, outside the key (the cache
-/// leak surface). `fgro` gives the evaluated code no file read but its imports, no
+/// leak surface). `gro` gives the evaluated code no file read but its imports, no
 /// environment, no clock and no randomness, and records every file a resolution read
 /// and every path it found empty. What is left outside the key:
 /// - **a symbolic link retargeted** — an entry is recorded at the real path its id
@@ -155,11 +155,11 @@ pub struct EvalInputs {
     /// `entry.id`. The cache directory is named by a short digest of the path, so two
     /// configs can share one; an entry is only ever served for its own config.
     pub config_path: String,
-    /// blake3 hex of the driver `fgro` ran the config through — invalidates on any
+    /// blake3 hex of the driver `gro` ran the config through — invalidates on any
     /// driver change (incl. `ctx`, which lives in the driver).
     pub driver_blake3: String,
-    /// blake3 hex of the `fgro` binary that evaluated, the project's toolchain pin.
-    pub fgro_blake3: String,
+    /// blake3 hex of the gro that evaluated, the project's toolchain pin.
+    pub gro_blake3: String,
     /// Whether the run had V8's JIT. zap evaluates jitless, so always `false`; a
     /// term so an entry can't outlive a change to it.
     pub jit: bool,
@@ -184,8 +184,8 @@ pub struct EvalKey<'a> {
     pub config_path: &'a str,
     /// blake3 hex of the driver this build runs.
     pub driver_blake3: &'a str,
-    /// blake3 hex of the `fgro` binary this run would evaluate with.
-    pub fgro_blake3: &'a str,
+    /// blake3 hex of gro this run would evaluate with.
+    pub gro_blake3: &'a str,
     /// Whether this run would have V8's JIT.
     pub jit: bool,
 }
@@ -202,7 +202,7 @@ impl EvalInputs {
     ///
     /// # Errors
     /// Returns the first mismatch reason: a version change, an entry for another config,
-    /// a driver, `fgro` or JIT change, a manifest with no captured file (a capture that
+    /// a driver, `gro` or JIT change, a manifest with no captured file (a capture that
     /// read nothing vouches for nothing), a changed/removed captured file, or something
     /// now standing where a resolution found nothing.
     pub fn validate(
@@ -223,8 +223,8 @@ impl EvalInputs {
         if self.driver_blake3 != now.driver_blake3 {
             return Err("the driver changed".to_owned());
         }
-        if self.fgro_blake3 != now.fgro_blake3 {
-            return Err("the fgro binary changed".to_owned());
+        if self.gro_blake3 != now.gro_blake3 {
+            return Err("gro changed".to_owned());
         }
         if self.jit != now.jit {
             return Err("the JIT setting changed".to_owned());
@@ -278,7 +278,7 @@ mod tests {
     const NOW: EvalKey<'static> = EvalKey {
         config_path: CONFIG,
         driver_blake3: "driver-hash",
-        fgro_blake3: "fgro-hash",
+        gro_blake3: "gro-hash",
         jit: false,
     };
 
@@ -296,7 +296,7 @@ mod tests {
             eval_cache_version: EVAL_CACHE_VERSION,
             config_path: CONFIG.to_owned(),
             driver_blake3: "driver-hash".to_owned(),
-            fgro_blake3: "fgro-hash".to_owned(),
+            gro_blake3: "gro-hash".to_owned(),
             jit: false,
             entries,
             absent: Vec::new(),
@@ -348,7 +348,7 @@ mod tests {
     }
 
     #[test]
-    fn validate_rejects_a_driver_fgro_or_jit_change_and_a_version_bump() {
+    fn validate_rejects_a_driver_gro_or_jit_change_and_a_version_bump() {
         let inputs = inputs_with(vec![]);
         for (now, reason) in [
             (
@@ -360,10 +360,10 @@ mod tests {
             ),
             (
                 EvalKey {
-                    fgro_blake3: "new-fgro",
+                    gro_blake3: "new-gro",
                     ..NOW
                 },
-                "the fgro binary changed",
+                "gro changed",
             ),
             (EvalKey { jit: true, ..NOW }, "the JIT setting changed"),
         ] {
@@ -435,7 +435,7 @@ mod tests {
                 "driver_blake3",
                 "entries",
                 "eval_cache_version",
-                "fgro_blake3",
+                "gro_blake3",
                 "jit",
                 "value_blake3",
             ],

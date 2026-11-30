@@ -2,15 +2,15 @@ import type { CreateGroConfig } from '@fuzdev/gro';
 import type { ExportValue } from '@fuzdev/fuz_util/package_json.ts';
 
 /**
- * Point `fgro` at the TypeScript source rather than the built `dist/`.
+ * Point `gro` at the TypeScript source rather than the built `dist/`.
  *
- * zap evaluates every config with `fgro eval`, gro's runtime, which strips `.ts`
+ * zap evaluates every config with `gro eval`, Gro's runtime, which strips `.ts`
  * itself, so a `gro` condition on the module exports makes a config's recipe
  * imports read `src/lib/` — the package ships those files (see `files`). Without
  * it, a config path-dep'd on a local checkout evaluates whatever `dist/` was last
  * built, and a recipe fix never reaches a deploy until someone runs `gro build`.
  * Node and TypeScript don't match the condition, so they still resolve `dist/`.
- * It goes first because conditions match in key order and `fgro` also matches
+ * It goes first because conditions match in key order and `gro` also matches
  * `default`.
  */
 const config: CreateGroConfig = (base_config) => {

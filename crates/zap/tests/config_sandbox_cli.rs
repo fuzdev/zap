@@ -5,7 +5,7 @@
 //! a world-writable config or directory, a walk stopped below a world-writable
 //! directory — exit 2 with the advice for their cause.
 //!
-//! Requires `ZAP_FGRO` (config eval), which the binary reads too; checks nothing
+//! Requires `ZAP_GRO` (config eval), which the binary reads too; checks nothing
 //! without it, where `required_programs.rs` fails.
 
 #![expect(
@@ -22,7 +22,7 @@ use std::path::Path;
 use std::process::{Command, Output};
 use std::time::{Duration, Instant};
 
-use common::fgro_available;
+use common::gro_available;
 
 /// Run `zap config validate <config>` in `cwd`, with `home` as its `HOME` and the parent
 /// of its `ZAP_HOME` — nothing of the developer's own.
@@ -63,8 +63,8 @@ fn files_under(dir: &Path) -> Vec<String> {
 /// declare something the first didn't.
 #[test]
 fn a_working_directory_deno_json_gives_no_deno() {
-    if !fgro_available() {
-        eprintln!("skipping a_working_directory_deno_json_gives_no_deno: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping a_working_directory_deno_json_gives_no_deno: ZAP_GRO not set");
         return;
     }
     let cwd = scratch::tempdir().unwrap();
@@ -110,9 +110,9 @@ export default async (zap) => {
 /// timeout, with exit 2 and the advice for an import that doesn't resolve.
 #[test]
 fn a_package_planted_above_the_project_is_refused_before_it_runs() {
-    if !fgro_available() {
+    if !gro_available() {
         eprintln!(
-            "skipping a_package_planted_above_the_project_is_refused_before_it_runs: ZAP_FGRO \
+            "skipping a_package_planted_above_the_project_is_refused_before_it_runs: ZAP_GRO \
              not set"
         );
         return;
@@ -177,8 +177,8 @@ fn a_package_planted_above_the_project_is_refused_before_it_runs() {
 /// refusal exits 2, names the directory and its mode, and says what to change.
 #[test]
 fn a_config_in_a_world_writable_directory_is_refused() {
-    if !fgro_available() {
-        eprintln!("skipping a_config_in_a_world_writable_directory_is_refused: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping a_config_in_a_world_writable_directory_is_refused: ZAP_GRO not set");
         return;
     }
     let root = scratch::tempdir().unwrap();
@@ -221,8 +221,8 @@ fn a_config_in_a_world_writable_directory_is_refused() {
 /// exits 2, names the file and its mode, and says what to change.
 #[test]
 fn a_world_writable_config_file_is_refused() {
-    if !fgro_available() {
-        eprintln!("skipping a_world_writable_config_file_is_refused: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping a_world_writable_config_file_is_refused: ZAP_GRO not set");
         return;
     }
     let root = scratch::tempdir().unwrap();
@@ -261,13 +261,13 @@ fn a_world_writable_config_file_is_refused() {
 
 /// A project directory every user can write stops the walk up from the config below
 /// it, before the project's `package.json`, so the config has no project and is
-/// refused before `fgro` runs: the message names where the walk stopped, and the advice
+/// refused before `gro` runs: the message names where the walk stopped, and the advice
 /// ends with how to let it through.
 #[test]
 fn a_refusal_after_a_stopped_walk_names_where_it_stopped() {
-    if !fgro_available() {
+    if !gro_available() {
         eprintln!(
-            "skipping a_refusal_after_a_stopped_walk_names_where_it_stopped: ZAP_FGRO not set"
+            "skipping a_refusal_after_a_stopped_walk_names_where_it_stopped: ZAP_GRO not set"
         );
         return;
     }

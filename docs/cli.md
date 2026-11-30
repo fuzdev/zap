@@ -24,12 +24,12 @@ command prints the loop and exits 0; `zap --help` prints the command list, and
 | `zap detect` | the live verdict per resource, no diff | reads | last-run report |
 | `zap status` | the last run's verdicts, offline | no | nothing |
 | `zap config validate` | eval the config and run the machine-free gates | no | nothing |
-| `zap lock` | pin the `fgro` build and rebuild `zap.lock` from upstream | no (fetches URLs) | `zap.lock` |
+| `zap lock` | pin gro and rebuild `zap.lock` from upstream | no (fetches URLs) | `zap.lock` |
 | `zap lock --check` | classify `zap.lock` against the config | no | nothing |
 | `zap update [ids…]` | re-fetch and advance lock pins | no (fetches URLs) | `zap.lock` |
 | `zap version` | print the version | no | nothing |
 
-All of them but `version` evaluate the config first, with the `fgro` build
+All of them but `version` evaluate the config first, with the gro
 `zap.lock` pins (`zap lock` pins the one it is given), and run the two
 machine-free gates: a hardcoded secret literal or a structural error (a duplicate id, a
 dangling `depends_on`, a cycle, service intent on a target with no
@@ -40,7 +40,7 @@ dangling `depends_on`, a cycle, service intent on a target with no
 
 | Flag | On | Meaning |
 |---|---|---|
-| `--fgro <path>` | every config command | the `fgro` binary that evaluates the config, by absolute path; overrides `ZAP_FGRO`. Under `sudo`, which resets the environment, the flag is the only way to name it ([install.md](./install.md#getting-fgro)). |
+| `--gro <path>` | every config command | the gro that evaluates the config, by absolute path; overrides `ZAP_GRO`. Under `sudo`, which resets the environment, the flag is the only way to name it ([install.md](./install.md#getting-gro)). |
 | `--env-file <path>` | every config command | load `NAME=VALUE` lines into the operator environment before anything resolves ([env.md](./env.md#the-env-file)) |
 | `--no-cache` | `detect`, `plan`, `apply`, `deploy` | re-evaluate the config even under `ZAP_EVAL_CACHE=skip`, which otherwise serves a cache hit; by default every command evaluates fresh. The other commands that read a config take no `--no-cache` and serve a hit under `skip`. Only the config's evaluation is cached; the target is always read live. |
 | `--bootstrap` | `detect`, `plan`, `apply`, `deploy` | connect as the target's `bootstrap_user` instead of `user`; a different plan from the primary user's ([targets.md](./targets.md#the-bootstrap-user)) |
@@ -50,7 +50,7 @@ dangling `depends_on`, a cycle, service intent on a target with no
 ## `zap plan`
 
 ```
-zap plan [--diff] [--no-cache] [--bootstrap] [--fgro <p>] [--env-file <p>] [config]
+zap plan [--diff] [--no-cache] [--bootstrap] [--gro <p>] [--env-file <p>] [config]
 ```
 
 Detects every declared resource live and renders the changeset: one `[+]`
@@ -162,7 +162,7 @@ and says so under an `UNRECORDED` note.
 
 ```
 zap apply [--wetrun] [--expect-plan <hash>] [--json] [--no-lock]
-          [--no-cache] [--bootstrap] [--fgro <p>] [--env-file <p>] [config]
+          [--no-cache] [--bootstrap] [--gro <p>] [--env-file <p>] [config]
 ```
 
 Without `--wetrun`, the same pass as `plan`, rendered as what `apply` would do,
@@ -306,7 +306,7 @@ Exit codes:
 ```
 zap deploy [--wetrun] [--expect-plan <hash>] [--force] [--skip-build]
            [--skip-preflight] [--json] [--no-cache] [--bootstrap]
-           [--fgro <p>] [--env-file <p>] [config]
+           [--gro <p>] [--env-file <p>] [config]
 ```
 
 Ships a release to a remote target: build locally, tarball the artifacts,
@@ -376,7 +376,7 @@ Exit codes:
 ## `zap detect`
 
 ```
-zap detect [--no-cache] [--bootstrap] [--fgro <p>] [--env-file <p>] [config]
+zap detect [--no-cache] [--bootstrap] [--gro <p>] [--env-file <p>] [config]
 ```
 
 The detection half of `plan`, rendered raw: one line per resource with its
@@ -393,7 +393,7 @@ reference it keeps no last-run report and ends with an `UNRECORDED` note.
 ## `zap status`
 
 ```
-zap status [--fgro <p>] [--env-file <p>] [config]
+zap status [--gro <p>] [--env-file <p>] [config]
 ```
 
 Offline: evaluates the config, reads the last-run report for the host the target
@@ -436,31 +436,31 @@ unless nothing is declared.
 ## `zap config validate`
 
 ```
-zap config validate [--fgro <p>] [--env-file <p>] [config]
+zap config validate [--gro <p>] [--env-file <p>] [config]
 ```
 
 Evaluates the config and runs the two gates, nothing else. Prints
 `ok: N resource(s)` and exits 0, or the gate's message and exits 2. The fast
 check for CI and editors: no target, no network, no secrets needed, but a copy
-of the pinned `fgro` build ([lock.md](./lock.md#the-toolchain-pin)).
+of the pinned gro ([lock.md](./lock.md#the-toolchain-pin)).
 
 ## `zap lock`
 
 ```
-zap lock [--check] [--fgro <p>] [--env-file <p>] [config]
+zap lock [--check] [--gro <p>] [--env-file <p>] [config]
 ```
 
 The verbs over `zap.lock`, the ledger for the toolchain pin and the tracked
 `remote` files and `build` sources ([lock.md](./lock.md)).
 
-`zap lock` pins the toolchain, the blake3 of the `fgro` binary it evaluates the
+`zap lock` pins the toolchain, the blake3 of the gro it evaluates the
 config with, re-fetches every tracked source, re-mints every entry, drops
 orphans, and rewrites the file. All or nothing. It is the only command that
-evaluates with a binary the lock doesn't pin, and the only one that moves the
+evaluates with a gro the lock doesn't pin, and the only one that moves the
 toolchain pin ([lock.md](./lock.md#the-toolchain-pin)).
 
-`zap lock --check` first holds the `fgro` binary to the toolchain pin: with a
-binary that hashes to something else it reports the pin stale without
+`zap lock --check` first holds gro to the toolchain pin: with a
+gro that hashes to something else it reports the pin stale without
 evaluating the config, so the entries go unchecked. Otherwise it classifies
 each entry offline as current, missing, stale (the resource changed since the
 pin), unverifiable (a variable the hash takes by value is unset), or orphaned.
@@ -480,7 +480,7 @@ its name or the form of its value reads as a secret ([lock.md](./lock.md)).
 ## `zap update`
 
 ```
-zap update [--config <p>] [--fgro <p>] [--env-file <p>] [ids…]
+zap update [--config <p>] [--gro <p>] [--env-file <p>] [ids…]
 ```
 
 Re-fetches the named resources, or every tracked one, and rewrites each entry
@@ -554,9 +554,9 @@ Errors raised before a report exists follow the same split.
 
 Exit 2, a problem in your inputs:
 
-- `fgro`: none named; a path that isn't absolute; one that is missing, a link, a
+- `gro`: none named; a path that isn't absolute; one that is missing, a link, a
   script or set-ID file, or doesn't hash to the toolchain pin; one that answers in
-  an eval protocol or graph version this `zap` doesn't read; no toolchain pin; an `fgro` pin
+  an eval protocol or graph version this `zap` doesn't read; no toolchain pin; a `gro` pin
   cache under `~/.zap` that isn't yours.
 - `zap.lock`: one that doesn't parse or is newer than this `zap` reads; a lock
   stale or unverifiable; a content-hash or signature mismatch.
@@ -577,8 +577,8 @@ Exit 2, a problem in your inputs:
 - A usage error: an unknown flag, or `--expect-plan` without `--wetrun`.
 
 Exit 1, a problem in the world: connectivity, a command that can't spawn, a file
-operation, a fetch, a git error; an `fgro` that crashed, wrote output that isn't
-its protocol, or couldn't be spawned; an `fgro` binary written while Zap hashed
+operation, a fetch, a git error; a `gro` that crashed, wrote output that isn't
+its protocol, or couldn't be spawned; a gro written while Zap hashed
 it or before it ran, which a retry clears once nothing writes it.
 
 ## JSON events
@@ -631,10 +631,10 @@ aren't in the stream.
 
 | Variable | Meaning |
 |---|---|
-| `ZAP_HOME` | where Zap keeps operator-side state (default `~/.zap`): the eval cache, the `fgro` pin cache, the content cache, last-run reports, deploy previews, SSH multiplexing sockets. An absolute path; empty counts as unset. See [lock.md](./lock.md#on-disk-state). |
-| `ZAP_FGRO` | the `fgro` binary that evaluates configs, by absolute path (an empty one is an error, not unset); never looked up on `PATH`. `--fgro` overrides it, and is the one that survives `sudo`. Name a copy you update deliberately, not Gro's build output ([install.md](./install.md#getting-fgro)). |
+| `ZAP_HOME` | where Zap keeps operator-side state (default `~/.zap`): the eval cache, the `gro` pin cache, the content cache, last-run reports, deploy previews, SSH multiplexing sockets. An absolute path; empty counts as unset. See [lock.md](./lock.md#on-disk-state). |
+| `ZAP_GRO` | the gro that evaluates configs, by absolute path (an empty one is an error, not unset); never looked up on `PATH`. `--gro` overrides it, and is the one that survives `sudo`. Name a copy you update deliberately, not Gro's build output ([install.md](./install.md#getting-gro)). |
 | `ZAP_MINISIGN` | the `minisign` binary a `build` source's `verify` runs, by absolute path (an empty or relative one fails the verification, saying so); unset, the first `minisign` in an absolute directory on `PATH`. Either is refused when it, or a directory on the way to it, is writable by a group or others or owned by anyone but root and you, or it sits in `node_modules` ([resources.md](./resources.md#verification)) |
-| `ZAP_EVAL_CACHE` | `shadow` (default: eval fresh, compare against the cache, report a mismatch) or `skip` (serve a cache hit whose files are unchanged without running `fgro`; a change the evaluation's record doesn't name isn't seen: a symbolic link, in `node_modules` or the project, pointed at other files, or a directory turned world-writable) |
+| `ZAP_EVAL_CACHE` | `shadow` (default: eval fresh, compare against the cache, report a mismatch) or `skip` (serve a cache hit whose files are unchanged without running `gro`; a change the evaluation's record doesn't name isn't seen: a symbolic link, in `node_modules` or the project, pointed at other files, or a directory turned world-writable) |
 | `ZAP_EVAL_CACHE_LOG` | set to print eval-cache hit/miss observations |
 
 Nothing that shapes a plan comes from Zap's own environment. Values a config

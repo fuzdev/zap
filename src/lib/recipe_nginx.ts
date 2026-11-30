@@ -62,7 +62,7 @@
  * as text, so each is refused when it could end its directive or block.
  *
  * Recipes are imported at config eval time inside zap's sandboxed config eval
- * (`fgro eval`), which has no network, no writes, and no environment, and where
+ * (`gro eval`), which has no network, no writes, and no environment, and where
  * the clock and randomness throw. This module is therefore a set of **pure functions**: each only
  * assembles a string from its arguments — no I/O, no clock, no randomness, no
  * imports beyond types and the pure `single_quote`, `carries_reference`, and

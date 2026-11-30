@@ -1,5 +1,5 @@
 //! A scratch project a config can be evaluated from, a config written there, and the
-//! `fgro` the tests evaluate with.
+//! `gro` the tests evaluate with.
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -20,7 +20,7 @@ pub fn tempdir() -> std::io::Result<tempfile::TempDir> {
 
 /// `std::fs::write` of a config, the file pinned to `0644` (zap refuses a config file
 /// every user can write, which a written file is under `umask 000`), and, when there is
-/// a test `fgro` and the config has no lock yet, a lock pinning it ([`pin_lock`]).
+/// a test `gro` and the config has no lock yet, a lock pinning it ([`pin_lock`]).
 pub fn write_config(path: impl AsRef<Path>, contents: impl AsRef<[u8]>) -> std::io::Result<()> {
     write_file(&path, contents)?;
     pin_lock(path.as_ref())
@@ -32,35 +32,35 @@ fn write_file(path: impl AsRef<Path>, contents: impl AsRef<[u8]>) -> std::io::Re
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o644))
 }
 
-/// The `fgro` the tests evaluate with: `ZAP_FGRO`, when it names a file by an absolute
+/// The `gro` the tests evaluate with: `ZAP_GRO`, when it names a file by an absolute
 /// path. A test that evaluates a config checks nothing without it; the crate's
 /// `tests/required_programs.rs` is the test that fails there.
-pub fn fgro() -> Option<&'static Path> {
+pub fn gro() -> Option<&'static Path> {
     static PATH: OnceLock<Option<PathBuf>> = OnceLock::new();
     PATH.get_or_init(|| {
-        std::env::var_os("ZAP_FGRO")
+        std::env::var_os("ZAP_GRO")
             .map(PathBuf::from)
             .filter(|path| path.is_absolute() && path.is_file())
     })
     .as_deref()
 }
 
-/// The test `fgro`'s blake3, hashed once per test binary (on a thread of its own, so a
-/// caller inside a runtime can ask). Panics without a test `fgro`.
+/// The test `gro`'s blake3, hashed once per test binary (on a thread of its own, so a
+/// caller inside a runtime can ask). Panics without a test `gro`.
 #[expect(
     clippy::expect_used,
     reason = "test helpers outside `#[test]` fns panic on a failed setup or check"
 )]
-pub fn fgro_pin() -> &'static str {
+pub fn gro_pin() -> &'static str {
     static PIN: OnceLock<String> = OnceLock::new();
     PIN.get_or_init(|| {
-        let fgro = fgro().expect("ZAP_FGRO names an fgro build");
+        let gro = gro().expect("ZAP_GRO names a gro");
         std::thread::spawn(move || {
             tokio::runtime::Builder::new_current_thread()
                 .build()
                 .expect("a runtime")
-                .block_on(zap_core::config::fgro::current_pin(fgro, None))
-                .expect("hash the test fgro")
+                .block_on(zap_core::config::gro::current_pin(gro, None))
+                .expect("hash the test gro")
                 .as_str()
                 .to_owned()
         })
@@ -69,10 +69,10 @@ pub fn fgro_pin() -> &'static str {
     })
 }
 
-/// Write a lock beside `config_path` that pins the test `fgro` and holds no entry, when
-/// there is a test `fgro` and no lock stands there yet.
+/// Write a lock beside `config_path` that pins the test `gro` and holds no entry, when
+/// there is a test `gro` and no lock stands there yet.
 pub fn pin_lock(config_path: &Path) -> std::io::Result<()> {
-    if fgro().is_none() {
+    if gro().is_none() {
         return Ok(());
     }
     let lock = zap_core::lock::lock_path_for(config_path);
@@ -82,8 +82,8 @@ pub fn pin_lock(config_path: &Path) -> std::io::Result<()> {
     write_file(
         lock,
         format!(
-            "{{\"version\": 2, \"toolchain\": {{\"fgro_blake3\": \"{}\"}}, \"entries\": {{}}}}\n",
-            fgro_pin()
+            "{{\"version\": 4, \"toolchain\": {{\"gro_blake3\": \"{}\"}}, \"entries\": {{}}}}\n",
+            gro_pin()
         ),
     )
 }

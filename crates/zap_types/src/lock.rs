@@ -1,7 +1,7 @@
 //! `zap.lock` schema — the operator intent ledger (committed to git).
 //!
 //! Load/save IO is `zap_core`; this is the format contract only. The lock pins the
-//! toolchain that evaluates the config ([`Toolchain`]: the `fgro` binary's blake3)
+//! toolchain that evaluates the config ([`Toolchain`]: gro's blake3)
 //! beside its per-resource entries, keyed by `resource_id`. The entry is a
 //! `kind`-discriminated union: *pins* carry causal authority (the operator committed to an exact content identity) and *witnesses*
 //! diagnostic authority (what the last apply observed). The `remote_file`, `build`,
@@ -18,24 +18,26 @@ use crate::schema::ResourceId;
 /// Lock format version. Any schema change bumps it (strict-schema discipline — no
 /// additive forward-compat; an older reader refuses a newer lock).
 ///
-/// Version 2 added [`ZapLock::toolchain`]; version 3 the [`LockEntry::AptKey`] kind. A
-/// version 1 lock still reads, with no toolchain pin, so it refuses every eval until
-/// `zap lock` pins one; a version 2 lock reads as it is, and is written as version 3.
-pub const LOCK_VERSION: u32 = 3;
+/// Version 2 added [`ZapLock::toolchain`]; version 3 the [`LockEntry::AptKey`] kind;
+/// version 4 names the toolchain pin `gro_blake3`. A version 1 lock still reads, with no
+/// toolchain pin, so it refuses every eval until `zap lock` pins one. A version 2 or 3
+/// lock that pins a toolchain doesn't parse (its pin is `fgro_blake3`), and `zap lock`
+/// rebuilds it.
+pub const LOCK_VERSION: u32 = 4;
 
-/// The toolchain a project's configs are evaluated with: the `fgro` binary, by its
+/// The toolchain a project's configs are evaluated with: gro, by its
 /// blake3.
 ///
 /// Written by `zap lock` from the binary it evaluated with; every other command
-/// evaluates only through a binary that hashes to it. A build of `fgro` is not
+/// evaluates only through a binary that hashes to it. A build of `gro` is not
 /// reproducible across machines, so the pin names one build: a new build, or the
 /// same build on another machine that doesn't share its bytes, is a stale pin until
 /// `zap lock` records it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Toolchain {
-    /// The `fgro` binary's blake3, 64 lowercase hex.
-    pub fgro_blake3: ContentHash,
+    /// `gro`'s blake3, 64 lowercase hex.
+    pub gro_blake3: ContentHash,
 }
 
 /// A single lock entry, discriminated by `kind`.

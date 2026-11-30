@@ -10,7 +10,7 @@
  * version-agnostic `postgresql` (Alpine's `postgresql-common` wrapper picks the
  * installed major).
  *
- * Pure function evaluated in zap's sandboxed config eval (`fgro eval`).
+ * Pure function evaluated in zap's sandboxed config eval (`gro eval`).
  *
  * @module
  */

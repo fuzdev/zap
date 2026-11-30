@@ -3,19 +3,19 @@
 //! stderr.
 //!
 //! Hermetic: a local target managing one directory in a temp dir, `ZAP_HOME` / `HOME`
-//! in a temp dir. Requires `ZAP_FGRO` (config eval); skips cleanly without it.
+//! in a temp dir. Requires `ZAP_GRO` (config eval); skips cleanly without it.
 
 mod common;
 mod scratch;
 
 use std::process::Command;
 
-use common::fgro_available;
+use common::gro_available;
 
 #[test]
 fn a_refused_json_wetrun_reports_on_stderr_and_leaves_stdout_empty() {
-    if !fgro_available() {
-        eprintln!("skipping the refused --json wetrun test: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping the refused --json wetrun test: ZAP_GRO not set");
         return;
     }
     let proj = scratch::tempdir().unwrap();

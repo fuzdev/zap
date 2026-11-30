@@ -223,7 +223,7 @@ pub fn build_base(context: &Context, distro: Distro, hash: &str) -> Result<(), S
         cwd: &staged.root,
         content_url: &content_url,
         origin_url: &origin_url,
-        fgro: &context.fgro,
+        gro: &context.gro,
         env: &[],
     };
     let expected = FromPristine::of_ssh_fixture(distro);
@@ -260,10 +260,10 @@ fn build_local_base(context: &Context, distro: Distro) -> Result<(), String> {
         &context.repo,
         &context.scratch.join(distro.name()).join("local-base"),
         &context.pins,
-        &fixture::toolchain_lock(&context.fgro_blake3),
+        &fixture::toolchain_lock(&context.gro_blake3),
         &[
             (&format!("bin/{}", builder.name()), context.binary(builder)),
-            (fixture::BUNDLE_FGRO, &context.fgro),
+            (fixture::BUNDLE_GRO, &context.gro),
         ],
         None,
     )?;

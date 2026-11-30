@@ -1108,7 +1108,7 @@ const CASES: &[Case] = &[
                 path: h("error.path"),
                 kind: fuz_eval::EvalErrorKind::ModuleThrew,
                 message: h("error.report"),
-                fgro_hint: Some(h("error.fgro_hint")),
+                gro_hint: Some(h("error.gro_hint")),
                 stderr: h("error.stderr"),
             }
             .render()
@@ -1144,7 +1144,7 @@ const CASES: &[Case] = &[
         run: || {
             render_lock(&LockReport {
                 path: h("lock.path"),
-                toolchain: zap_types::scalar::ContentHash::of_bytes(b"fgro"),
+                toolchain: zap_types::scalar::ContentHash::of_bytes(b"gro"),
                 previous_toolchain: Some(zap_types::scalar::ContentHash::of_bytes(b"old")),
                 locked: vec![h("lock.locked")],
                 name_only: name_only(),
@@ -1158,7 +1158,7 @@ const CASES: &[Case] = &[
         run: || {
             render_lock(&LockReport {
                 path: h("lock.path"),
-                toolchain: zap_types::scalar::ContentHash::of_bytes(b"fgro"),
+                toolchain: zap_types::scalar::ContentHash::of_bytes(b"gro"),
                 previous_toolchain: Some(zap_types::scalar::ContentHash::of_bytes(b"old")),
                 locked: Vec::new(),
                 name_only: Vec::new(),
@@ -1184,7 +1184,7 @@ const CASES: &[Case] = &[
         run: || {
             render_lock_check(&LockCheckReport {
                 stale_toolchain: Some(zap_core::commands::lock::StaleToolchain {
-                    fgro: h("lock.fgro"),
+                    gro: h("lock.gro"),
                     pinned: zap_types::scalar::ContentHash::of_bytes(b"pinned"),
                     current: zap_types::scalar::ContentHash::of_bytes(b"current"),
                 }),

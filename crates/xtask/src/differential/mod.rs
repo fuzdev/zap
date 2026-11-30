@@ -127,11 +127,11 @@ struct Context {
     repo: PathBuf,
     oracle: PathBuf,
     candidate: PathBuf,
-    /// The `fgro` build both binaries evaluate with (`ZAP_FGRO`), shipped to the VM in
+    /// `gro` both binaries evaluate with (`ZAP_GRO`), shipped to the VM in
     /// the local bundle.
-    fgro: PathBuf,
+    gro: PathBuf,
     /// Its blake3: the toolchain pin every staged config's lock starts with.
-    fgro_blake3: String,
+    gro_blake3: String,
     scratch: PathBuf,
     /// The host-side runs' `ZAP_HOME`s.
     homes: runner::HostHomes,
@@ -260,16 +260,12 @@ fn run(args: &args::Args) -> Result<bool, String> {
         &candidate_hash[..16]
     );
     for (side, binary) in [(Side::Oracle, &oracle), (Side::Candidate, &candidate)] {
-        runner::refuse_pre_fgro(side, binary)?;
+        runner::refuse_without_gro_flag(side, binary)?;
     }
-    let fgro = fgro_from_env()?;
-    let fgro_blake3 = file_blake3(&fgro)?;
-    println!(
-        "fgro       {}  blake3 {}",
-        fgro.display(),
-        &fgro_blake3[..16]
-    );
-    let lock = fixture::toolchain_lock(&fgro_blake3);
+    let gro = gro_from_env()?;
+    let gro_blake3 = file_blake3(&gro)?;
+    println!("gro        {}  blake3 {}", gro.display(), &gro_blake3[..16]);
+    let lock = fixture::toolchain_lock(&gro_blake3);
     if oracle_hash == candidate_hash {
         println!(
             "\n  WARNING: the oracle and candidate are byte-identical — this run checks the \
@@ -342,8 +338,8 @@ fn run(args: &args::Args) -> Result<bool, String> {
         repo,
         oracle,
         candidate,
-        fgro,
-        fgro_blake3,
+        gro,
+        gro_blake3,
         scratch,
         homes: runner::HostHomes::create()?,
         staged,
@@ -457,7 +453,7 @@ fn run_distro_matrix(
             cwd: &context.staged(Side::Oracle).root,
             content_url: &content_url,
             origin_url: &origin_url,
-            fgro: &context.fgro,
+            gro: &context.gro,
             env: &[],
         },
         &context.oracle,
@@ -474,7 +470,7 @@ fn run_distro_matrix(
         &pristine,
         &base::prepare_script(distro),
         &context.ca_fingerprint,
-        &context.fgro_blake3,
+        &context.gro_blake3,
     )?;
     let existing = vm::snapshot_description(distro, vm::BASE)?;
     let reusable = existing
@@ -510,7 +506,7 @@ fn run_distro_matrix(
         cwd: &context.staged(side).root,
         content_url: &content_url,
         origin_url: &origin_url,
-        fgro: &context.fgro,
+        gro: &context.gro,
         env: &[],
     });
     // the tracked pins live in `zap.lock`, which a staged tree doesn't carry between
@@ -547,11 +543,11 @@ fn run_distro_matrix(
             &context.repo,
             &distro_dir,
             &context.pins,
-            &fixture::toolchain_lock(&context.fgro_blake3),
+            &fixture::toolchain_lock(&context.gro_blake3),
             &[
                 ("bin/oracle", &context.oracle),
                 ("bin/candidate", &context.candidate),
-                (fixture::BUNDLE_FGRO, &context.fgro),
+                (fixture::BUNDLE_GRO, &context.gro),
             ],
             Some(&context.files),
         )?;
@@ -1073,27 +1069,24 @@ fn built_executable(messages: &str, name: &str) -> Option<PathBuf> {
         .next_back()
 }
 
-/// The `fgro` build the run evaluates with: `ZAP_FGRO`, an absolute path to a file.
-/// Both binaries are given it as `--fgro` and the VM gets a copy, so the comparison
+/// `gro` the run evaluates with: `ZAP_GRO`, an absolute path to a file.
+/// Both binaries are given it as `--gro` and the VM gets a copy, so the comparison
 /// never turns on which build either side found.
 ///
 /// # Errors
-/// `ZAP_FGRO` is unset, relative, or names nothing.
-fn fgro_from_env() -> Result<PathBuf, String> {
-    let fgro = std::env::var_os("ZAP_FGRO").map(PathBuf::from).ok_or(
-        "ZAP_FGRO is unset: name the fgro build both binaries evaluate the fixtures with, \
+/// `ZAP_GRO` is unset, relative, or names nothing.
+fn gro_from_env() -> Result<PathBuf, String> {
+    let gro = std::env::var_os("ZAP_GRO").map(PathBuf::from).ok_or(
+        "ZAP_GRO is unset: name the gro both binaries evaluate the fixtures with, \
          by absolute path",
     )?;
-    if !fgro.is_absolute() {
-        return Err(format!(
-            "ZAP_FGRO {} is not an absolute path",
-            fgro.display()
-        ));
+    if !gro.is_absolute() {
+        return Err(format!("ZAP_GRO {} is not an absolute path", gro.display()));
     }
-    if !fgro.is_file() {
-        return Err(format!("ZAP_FGRO {} is not a file", fgro.display()));
+    if !gro.is_file() {
+        return Err(format!("ZAP_GRO {} is not a file", gro.display()));
     }
-    Ok(fgro)
+    Ok(gro)
 }
 
 fn file_blake3(path: &Path) -> Result<String, String> {

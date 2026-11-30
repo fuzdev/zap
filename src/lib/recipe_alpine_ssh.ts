@@ -5,7 +5,7 @@
  *
  * Alpine's OpenSSH service is named `sshd` (Debian's systemd unit is `ssh`).
  *
- * Pure function evaluated in zap's sandboxed config eval (`fgro eval`).
+ * Pure function evaluated in zap's sandboxed config eval (`gro eval`).
  *
  * @module
  */

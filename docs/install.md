@@ -1,6 +1,6 @@
 # Install
 
-Zap is built from source, and so is `fgro`, Gro's runtime, which evaluates your
+Zap is built from source, and so is `gro`, Gro's runtime, which evaluates your
 TypeScript config. Zap never runs a config without it.
 
 ## What you need on your machine
@@ -9,8 +9,8 @@ TypeScript config. Zap never runs a config without it.
 |---|---|---|
 | **Rust** via rustup (it installs the toolchain pinned in `rust-toolchain.toml`) | to build the `zap` binary | `cargo --version` |
 | **C toolchain** (`cc`; on Debian, `build-essential`) | Rust links with it | `cc --version` |
-| **fgro**, Gro's runtime | every command that reads a config evaluates `zap.ts` with `fgro eval`, in its kernel sandbox | `fgro --version` |
-| **Linux** with Landlock ABI 6 or later (6.12) | the sandbox `fgro` evaluates in | `uname -r` |
+| **gro**, Gro's runtime | every command that reads a config evaluates `zap.ts` with `gro eval`, in its kernel sandbox | `$ZAP_GRO --version` |
+| **Linux** with Landlock ABI 6 or later (6.12) | the sandbox `gro` evaluates in | `uname -r` |
 | **ssh** | remote targets | `ssh -V` |
 | scp | a `remote` archive or a `build` source on a remote target | |
 | git, tar | `zap deploy` | |
@@ -50,11 +50,11 @@ Debug and static musl builds are in
 The binary on your `PATH` doesn't update when you pull. Run
 `cargo xtask install` again after pulling changes.
 
-## Getting fgro
+## Getting gro
 
-Build `fgro` from a checkout of
+Build `gro` from a checkout of
 [Gro](https://github.com/fuzdev/gro), on x86_64 Linux. The build downloads and
-verifies a pinned V8 first, and the binary must carry its startup snapshot,
+verifies a pinned V8 first, and gro must carry its startup snapshot,
 which `cargo xtask build` embeds:
 
 ```sh
@@ -64,28 +64,28 @@ cargo xtask fetch-v8
 cargo xtask build --release
 ```
 
-The binary is `target/gro_snapshot/release/fgro`. Don't point `ZAP_FGRO` at it there:
-each build replaces it, and a project's `zap.lock` pins the exact binary its
+The build lands at `target/gro_snapshot/release/fgro`. Don't point `ZAP_GRO` at it there:
+each build replaces it, and a project's `zap.lock` pins the exact gro its
 configs are evaluated with ([lock.md](./lock.md#the-toolchain-pin)), so a
 rebuild would make every pin stale. Copy it to a place you update deliberately,
 and name that copy:
 
 ```sh
 install -D -m 755 target/gro_snapshot/release/fgro ~/.zap/bin/fgro
-export ZAP_FGRO="$HOME/.zap/bin/fgro"   # bash / zsh
-set -gx ZAP_FGRO ~/.zap/bin/fgro         # fish
+export ZAP_GRO="$HOME/.zap/bin/fgro"   # bash / zsh
+set -gx ZAP_GRO ~/.zap/bin/fgro         # fish
 ```
 
-Zap takes the binary by absolute path, from `--fgro <path>` or `ZAP_FGRO`, and
+Zap takes gro by absolute path, from `--gro <path>` or `ZAP_GRO`, and
 never looks it up on `PATH`. `sudo` resets the environment, so under `sudo`
-only `--fgro` reaches Zap: `sudo zap apply --fgro ~/.zap/bin/fgro`. Name the
-binary itself, not a link to it or a wrapper script.
+only `--gro` reaches Zap: `sudo zap apply --gro ~/.zap/bin/fgro`. Name
+gro itself, not a link to it or a wrapper script.
 
-Then pin it in each project: `zap lock` evaluates the config with that binary
+Then pin it in each project: `zap lock` evaluates the config with it
 and records its blake3 in `zap.lock`; commit the lock. When you update the copy,
 run `zap lock` again in each project.
 
-Zap and fgro talk through a versioned eval protocol. An fgro that answers in a
+Zap and gro talk through a versioned eval protocol. A gro that answers in a
 version this `zap` doesn't read is refused, exit 2, whatever the pin says: update
 the older of the two, then `zap lock`.
 
@@ -134,10 +134,10 @@ That install, in the config's own project, is the one way its import of
 `@fuzdev/zap` resolves: a `node_modules` above the project is never searched
 ([security.md](./security.md#the-config-can-only-describe)). The package holds
 the authoring surface only: the builder types, the schema, and the recipes,
-each as TypeScript source and as built `dist/` files. fgro resolves recipe
+each as TypeScript source and as built `dist/` files. gro resolves recipe
 imports through the package's `exports`, which carry a `gro` condition pointing
 at the TypeScript sources; TypeScript and your editor resolve the same imports
-through `dist/`. The `zap` binary and `fgro` don't come with it: build them as
+through `dist/`. The `zap` binary and `gro` don't come with it: build them as
 above.
 
 To work on the recipes themselves, point a path dependency at a `zap` checkout
@@ -153,7 +153,7 @@ instead:
 
 `npm install` then symlinks the checkout into `node_modules`. The checkout must
 not sit under a directory every user can write. A recipe edit in the checkout
-reaches your next plan with no build step, since fgro reads the sources; run
+reaches your next plan with no build step, since gro reads the sources; run
 `npm install && npm run build` in the checkout once (and after pulling) to keep
 the `dist/` types current.
 

@@ -403,12 +403,12 @@ pub fn render_status(report: &StatusReport) -> String {
 /// default `~/.zap`.
 ///
 /// # Errors
-/// Propagates config-eval failures — no `fgro` or toolchain pin, a throwing config, or
+/// Propagates config-eval failures — no `gro` or toolchain pin, a throwing config, or
 /// JSON that doesn't match the schema — secret-validation (a literal secret in the
 /// config), and a lock that can't be read. A missing or unreadable last-run report is
 /// no error: it reads as no last run.
-pub async fn run_status(config_path: &Path, fgro: Option<&Path>) -> Result<StatusReport> {
-    run_status_in(zap_home_default()?.as_deref(), fgro, config_path).await
+pub async fn run_status(config_path: &Path, gro: Option<&Path>) -> Result<StatusReport> {
+    run_status_in(zap_home_default()?.as_deref(), gro, config_path).await
 }
 
 /// `run_status` with the `~/.zap` root injected.
@@ -421,10 +421,10 @@ pub async fn run_status(config_path: &Path, fgro: Option<&Path>) -> Result<Statu
 /// Same as `run_status`.
 pub async fn run_status_in(
     zap_home: Option<&Path>,
-    fgro: Option<&Path>,
+    gro: Option<&Path>,
     config_path: &Path,
 ) -> Result<StatusReport> {
-    let (config, masker) = eval_untargeted(zap_home, fgro, config_path, PinFrom::Lock).await?;
+    let (config, masker) = eval_untargeted(zap_home, gro, config_path, PinFrom::Lock).await?;
     status_over(zap_home, config_path, &config, &masker)
 }
 
@@ -480,14 +480,14 @@ mod tests {
     use zap_types::schema::{Target, ZapConfig};
 
     use crate::commands::target::build_ssh;
-    use crate::commands::tests::{fgro, fgro_available};
+    use crate::commands::tests::{gro, gro_available};
     use crate::connection::Connection;
     use crate::last_run::report_var_with;
 
     /// End to end with the real resolver: a pass over a config one of whose resources
     /// resolves through a secret (`CARGO_PKG_NAME`, which cargo sets for every test
     /// run, opted in with `mask`) records no trace of its value — and `status` finds the
-    /// report, reads the resource as unchanged, and notes the secret. fgro-gated (config
+    /// report, reads the resource as unchanged, and notes the secret. gro-gated (config
     /// eval).
     #[tokio::test]
     async fn a_secret_resource_round_trips_through_status_without_its_value() {
@@ -499,8 +499,8 @@ mod tests {
 
         use super::{Standing, render_status, run_status_in};
 
-        if !fgro_available() {
-            eprintln!("skipping a_secret_resource_round_trips: ZAP_FGRO not set");
+        if !gro_available() {
+            eprintln!("skipping a_secret_resource_round_trips: ZAP_GRO not set");
             return;
         }
         let secret = env!("CARGO_PKG_NAME");
@@ -520,7 +520,7 @@ export default (zap) => {
         .unwrap();
         let home = crate::commands::scratch_tempdir().unwrap();
         let (config, masker) =
-            eval_untargeted(Some(home.path()), fgro(), &config_path, PinFrom::Lock)
+            eval_untargeted(Some(home.path()), gro(), &config_path, PinFrom::Lock)
                 .await
                 .unwrap();
         detect_pass(
@@ -550,7 +550,7 @@ export default (zap) => {
         let bytes = std::fs::read_to_string(&files[0]).unwrap();
         assert!(!bytes.contains(secret), "{bytes}");
 
-        let report = run_status_in(Some(home.path()), fgro(), &config_path)
+        let report = run_status_in(Some(home.path()), gro(), &config_path)
             .await
             .unwrap();
         assert_eq!(report.host.as_deref(), Some("forge.example"));
@@ -571,7 +571,7 @@ export default (zap) => {
     /// name (`CARGO_PKG_NAME`, opted in with `mask`) is labelled by a token every
     /// machine behind the reference shares, so a pass over it files no report — under
     /// the token or anything else — and `status` reads none, says why, and exits 1
-    /// without the secret's value. fgro-gated (config eval).
+    /// without the secret's value. gro-gated (config eval).
     #[tokio::test]
     async fn a_secret_host_keeps_no_last_run() {
         use crate::commands::{PassContext, PinFrom, detect_pass, eval_untargeted};
@@ -582,8 +582,8 @@ export default (zap) => {
 
         use super::{Standing, render_status, run_status_in};
 
-        if !fgro_available() {
-            eprintln!("skipping a_secret_host_keeps_no_last_run: ZAP_FGRO not set");
+        if !gro_available() {
+            eprintln!("skipping a_secret_host_keeps_no_last_run: ZAP_GRO not set");
             return;
         }
         let secret = env!("CARGO_PKG_NAME");
@@ -602,7 +602,7 @@ export default (zap) => {
         .unwrap();
         let home = crate::commands::scratch_tempdir().unwrap();
         let (config, masker) =
-            eval_untargeted(Some(home.path()), fgro(), &config_path, PinFrom::Lock)
+            eval_untargeted(Some(home.path()), gro(), &config_path, PinFrom::Lock)
                 .await
                 .unwrap();
         detect_pass(
@@ -626,7 +626,7 @@ export default (zap) => {
             "no report is filed for a host that names no one machine"
         );
 
-        let report = run_status_in(Some(home.path()), fgro(), &config_path)
+        let report = run_status_in(Some(home.path()), gro(), &config_path)
             .await
             .unwrap();
         assert_eq!(

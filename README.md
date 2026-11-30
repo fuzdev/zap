@@ -19,7 +19,7 @@ it touches only what drifted. The same tool then ships your app to that machine
 as a versioned release with a health check and rollback.
 
 Think Terraform's plan-then-apply for the inside of a machine: one Rust binary
-beside `fgro`, the runtime that evaluates your config, with no agent on the host,
+beside `gro`, the runtime that evaluates your config, with no agent on the host,
 no server, no state backend, over SSH or on your own laptop.
 Debian/Ubuntu and Alpine.
 
@@ -81,10 +81,10 @@ TypeScript source and built `dist/` files. Install it in your config's project
 with `npm i -D --save-exact @fuzdev/zap` and import each module by its full path
 (`@fuzdev/zap/recipe_ssh.ts`).
 
-It is not the tool. The `zap` CLI and `fgro`, the runtime that evaluates a
+It is not the tool. The `zap` CLI and `gro`, the runtime that evaluates a
 config, are built from source ([install](https://zap.fuz.dev/docs/install)):
 a Rust toolchain, Linux with Landlock ABI 6 or later (kernel 6.12) for the
-sandbox `fgro` evaluates in, and an `fgro` built on x86_64 Linux.
+sandbox `gro` evaluates in, and a `gro` built on x86_64 Linux.
 
 ## What it does differently
 
@@ -131,7 +131,7 @@ it at a machine you care about.
 ## Install
 
 Zap is built from source; see [install](https://zap.fuz.dev/docs/install). You need a Rust
-toolchain, `fgro` from [Gro](https://github.com/fuzdev/gro) (it runs your config,
+toolchain, `gro` from [Gro](https://github.com/fuzdev/gro) (it runs your config,
 on Linux), and `ssh`. Zap depends on crates from the sibling
 [Fuz](https://github.com/fuzdev/fuz) repository, resolved by relative path, so
 clone the two next to each other:
@@ -176,7 +176,7 @@ SvelteKit site under `src/`.
 
 ```sh
 cargo check --workspace      # typecheck the engine
-ZAP_FGRO=<abs path> cargo test --workspace   # the engine's tests (docs/contributing.md)
+ZAP_GRO=<abs path> cargo test --workspace   # the engine's tests (docs/contributing.md)
 cargo xtask install          # release build → ~/.zap/bin/zap
 cargo xtask build-musl       # static Linux binaries (x86_64, aarch64)
 gro check                    # the site and TS surface

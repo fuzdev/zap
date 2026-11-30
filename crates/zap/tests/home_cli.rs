@@ -5,7 +5,7 @@
 //! is refused too.
 //!
 //! Every refusal here comes before the config is evaluated, so those cases need no
-//! `fgro`; the one that evaluates a config skips cleanly without `ZAP_FGRO`.
+//! `gro`; the one that evaluates a config skips cleanly without `ZAP_GRO`.
 
 #![expect(
     clippy::unwrap_used,
@@ -19,7 +19,7 @@ mod scratch;
 use std::path::Path;
 use std::process::{Command, Output};
 
-use common::fgro_available;
+use common::gro_available;
 
 /// Run `zap config validate <config>` in `cwd` with exactly this `HOME` / `ZAP_HOME`
 /// (`None`: unset).
@@ -98,8 +98,8 @@ fn a_relative_home_is_refused_by_name_and_nothing_lands_in_the_cwd() {
 
 #[test]
 fn an_empty_zap_home_is_an_unset_one() {
-    if !fgro_available() {
-        eprintln!("skipping an_empty_zap_home_is_an_unset_one: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping an_empty_zap_home_is_an_unset_one: ZAP_GRO not set");
         return;
     }
     let scratch = scratch::tempdir().unwrap();

@@ -3,7 +3,7 @@
  * The neutral `ssh_hardening` content, `SSHD_VALIDATE`, `ssh_hardening_verify`, and
  * the core live in `recipe_ssh.ts`; the Alpine sibling is `recipe_alpine_ssh.ts`.
  *
- * Pure function evaluated in zap's sandboxed config eval (`fgro eval`).
+ * Pure function evaluated in zap's sandboxed config eval (`gro eval`).
  *
  * @module
  */

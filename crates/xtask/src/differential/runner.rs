@@ -128,8 +128,8 @@ pub struct HostRun<'a> {
     pub content_url: &'a str,
     /// What `ZAPDIFF_ORIGIN` resolves to: where the target fetches for itself.
     pub origin_url: &'a str,
-    /// The `fgro` build both binaries evaluate with, passed as `--fgro`.
-    pub fgro: &'a Path,
+    /// `gro` both binaries evaluate with, passed as `--gro`.
+    pub gro: &'a Path,
     pub env: &'a [EnvOverride<'a>],
 }
 
@@ -231,7 +231,7 @@ pub fn run_host_zap(
     ran
 }
 
-/// The command a host-side zap run is: `<binary> <args> --fgro <fgro> <config>` from the binary's
+/// The command a host-side zap run is: `<binary> <args> --gro <gro> <config>` from the binary's
 /// staged tree, under `home`, with every variable the fixtures reference — the VM's
 /// address and user, the user the bootstrap-replace scenario puts in its place, the
 /// loopback content server, the https origin the target fetches
@@ -240,8 +240,8 @@ fn host_zap_command(run: HostRun<'_>, binary: &Path, home: &Path, args: &[&str])
     let mut command = Command::new(binary);
     command
         .args(args)
-        .arg("--fgro")
-        .arg(run.fgro)
+        .arg("--gro")
+        .arg(run.gro)
         .arg(run.config)
         .current_dir(run.cwd)
         .env("ZAP_HOME", home)
@@ -280,25 +280,25 @@ fn foreign_control_path<'a>(recorded: &'a str, expected: Option<&str>) -> Option
         .find(|given| Some(*given) != expected)
 }
 
-/// Refuse a `side` binary that predates config evaluation through `fgro`: it takes no
-/// `--fgro` and reads no toolchain pin, so it can't evaluate the staged fixtures the
+/// Refuse a `side` binary that takes no `--gro`: it can't be handed the harness's gro
+/// or read the fixtures' toolchain pin, so it can't evaluate the staged fixtures the
 /// way the other side does, and every run of it would fail as a config error rather
 /// than be compared. Read from `zap config validate --help`.
 ///
 /// # Errors
-/// The binary's help doesn't offer `--fgro`, or it can't be run.
-pub fn refuse_pre_fgro(side: Side, binary: &Path) -> Result<(), String> {
+/// The binary's help doesn't offer `--gro`, or it can't be run.
+pub fn refuse_without_gro_flag(side: Side, binary: &Path) -> Result<(), String> {
     let mut command = Command::new(binary);
     command.args(["config", "validate", "--help"]);
     let help = process::run(command, None, Duration::from_secs(10))
         .map_err(|error| format!("failed to run {}: {error}", binary.display()))?;
-    if offers_fgro(&help.stdout) || offers_fgro(&help.stderr) {
+    if offers_gro(&help.stdout) || offers_gro(&help.stderr) {
         Ok(())
     } else {
         Err(format!(
-            "the {} {} takes no --fgro: it predates config evaluation through fgro, and \
-             reads neither the fixtures' toolchain pin nor the fgro the harness runs both \
-             sides with — use a {} built from a tree that evaluates through fgro",
+            "the {} {} takes no --gro, so it reads neither the fixtures' toolchain pin nor \
+             the gro the harness runs both sides with — use a {} built from a tree that \
+             takes --gro",
             side.name(),
             binary.display(),
             side.name()
@@ -306,16 +306,16 @@ pub fn refuse_pre_fgro(side: Side, binary: &Path) -> Result<(), String> {
     }
 }
 
-/// Whether a `--help` text lists the `--fgro` option.
-fn offers_fgro(help: &str) -> bool {
+/// Whether a `--help` text lists the `--gro` option.
+fn offers_gro(help: &str) -> bool {
     help.lines()
-        .any(|line| line.trim_start().starts_with("--fgro"))
+        .any(|line| line.split_whitespace().next() == Some("--gro"))
 }
 
 /// Stop before any VM run if the oracle keeps its `ssh` control socket anywhere but
 /// under its `ZAP_HOME`.
 ///
-/// (A zap that predates `fgro` is refused before this, by [`refuse_pre_fgro`].)
+/// (A zap that takes no `--gro` is refused before this, by [`refuse_without_gro_flag`].)
 ///
 /// The oracle runs `detect` once with a stand-in `ssh` first on its `PATH`: a script
 /// that records its arguments and refuses the connection, so nothing is reached. The
@@ -452,7 +452,7 @@ impl VmRun<'_> {
         )
     }
 
-    /// The remote shell command for `zap <args> --fgro <the bundle's fgro> <the local
+    /// The remote shell command for `zap <args> --gro <the bundle's gro> <the local
     /// fixture>`.
     fn command(&self, args: &[&str]) -> String {
         let home = self.zap_home();
@@ -469,12 +469,12 @@ impl VmRun<'_> {
         };
         format!(
             "cd {REMOTE_HARNESS_DIR} && {prepare} && \
-             ZAP_HOME={home} ZAPDIFF_CONTENT={} ./bin/{} {} --fgro {REMOTE_HARNESS_DIR}/{} \
+             ZAP_HOME={home} ZAPDIFF_CONTENT={} ./bin/{} {} --gro {REMOTE_HARNESS_DIR}/{} \
              {config} </dev/null",
             self.content_url,
             self.side.name(),
             args.join(" "),
-            super::fixture::BUNDLE_FGRO,
+            super::fixture::BUNDLE_GRO,
         )
     }
 }
@@ -486,7 +486,7 @@ pub fn run_vm_zap(run: VmRun<'_>, args: &[&str], timeout: Duration) -> Result<Ca
 
 /// Run all three commands for both binaries on the VM. They share the one fixture
 /// tree the bundle carries: the local fixture's `zap.lock` holds the toolchain pin of
-/// the bundle's `fgro` and no entry.
+/// the bundle's `gro` and no entry.
 pub fn compare_local(distro: Distro, content_url: &str, warm: bool) -> Result<Vec<Pair>, String> {
     let state = if warm { VmHome::Warm } else { VmHome::Fresh };
     let mut jobs: Vec<Job<'_, Result<Run, String>>> = Vec::new();
@@ -778,7 +778,7 @@ pub fn divergence(level: Level, variant: &str, pair: &Pair) -> String {
 mod tests {
     use super::{
         HostHomes, HostRun, Job, Machine, Pair, Run, Side, VmHome, VmRun, candidate_plan_hash,
-        candidate_problems, detect_movers, foreign_control_path, host_zap_command, offers_fgro,
+        candidate_problems, detect_movers, foreign_control_path, host_zap_command, offers_gro,
         run_pool, well_formed,
     };
     use crate::differential::compare;
@@ -949,7 +949,7 @@ mod tests {
             cwd: Path::new("/stage/oracle"),
             content_url: "http://127.0.0.1:4001",
             origin_url: "https://192.168.122.1:4002",
-            fgro: Path::new("/opt/fgro"),
+            gro: Path::new("/opt/gro"),
             env: &[],
         };
         let command = host_zap_command(
@@ -965,8 +965,8 @@ mod tests {
             [
                 "plan",
                 "--no-cache",
-                "--fgro",
-                "/opt/fgro",
+                "--gro",
+                "/opt/gro",
                 "/stage/oracle/fixtures/alpine/zap.ts"
             ]
         );
@@ -1039,17 +1039,17 @@ mod tests {
         assert!(env.contains(&set("PATH", "/stub")));
     }
 
-    /// A zap that evaluates through `fgro` lists `--fgro`; one that predates it doesn't,
-    /// and a mention elsewhere in the text isn't an option.
+    /// A zap that takes `--gro` lists it; one that doesn't, doesn't, and a mention
+    /// elsewhere in the text isn't an option.
     #[test]
-    fn a_pre_fgro_zap_is_told_apart_by_its_help() {
-        let post = "Usage: zap config validate [--fgro <fgro>] [--env-file <env-file>]\n\n\
-                    Options:\n  --fgro            the fgro binary that evaluates the config\n  \
+    fn a_zap_that_takes_no_gro_is_told_apart_by_its_help() {
+        let post = "Usage: zap config validate [--gro <gro>] [--env-file <env-file>]\n\n\
+                    Options:\n  --gro            the gro that evaluates the config\n  \
                     --env-file        load operator env vars\n";
         let pre = "Usage: zap config validate [--env-file <env-file>] [--] [<config>]\n\n\
-                   Options:\n  --env-file        load operator env vars (not --fgro)\n";
-        assert!(offers_fgro(post));
-        assert!(!offers_fgro(pre));
+                   Options:\n  --env-file        load operator env vars (not --gro)\n";
+        assert!(offers_gro(post));
+        assert!(!offers_gro(pre));
     }
 
     #[test]
@@ -1068,7 +1068,7 @@ mod tests {
         )));
         assert!(fresh.contains(&format!(
             " ZAP_HOME={home} ZAPDIFF_CONTENT=https://192.168.122.1:9 ./bin/candidate apply \
-             --no-cache --fgro /home/ops/.zapdiff-harness/bin/fgro /home/ops/.zapdiff-harness/"
+             --no-cache --gro /home/ops/.zapdiff-harness/bin/fgro /home/ops/.zapdiff-harness/"
         )));
         // the local fixture names no target-side fetch, so the run is given no origin
         assert!(!fresh.contains("ZAPDIFF_ORIGIN"));

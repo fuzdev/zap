@@ -5,6 +5,7 @@ use std::fmt;
 
 use thiserror::Error;
 use zap_types::error_code::{ErrorCode, NO_EXIT_CODE, classify_error};
+use zap_types::lock::LOCK_VERSION;
 
 use crate::escape::{escape_line, render_block};
 use crate::secret::SecretMasker;
@@ -12,60 +13,60 @@ use crate::secret::SecretMasker;
 /// Errors from the convergence engine.
 #[derive(Debug, Error)]
 pub enum Error {
-    /// No `fgro` binary is named: neither `--fgro` nor `ZAP_FGRO`. `fgro` evaluates
+    /// No gro is named: neither `--gro` nor `ZAP_GRO`. `gro` evaluates
     /// every `zap.ts`; see [`Error::hint`] for where to name it.
-    #[error("no fgro binary to evaluate the config with")]
-    FgroUnset,
+    #[error("no gro to evaluate the config with")]
+    GroUnset,
 
-    /// The `fgro` binary is named by a path that isn't absolute.
-    #[error("{from} must name the fgro binary by an absolute path")]
-    FgroNotAbsolute {
-        /// Which setting named it: `--fgro` or `ZAP_FGRO`.
+    /// `gro` is named by a path that isn't absolute.
+    #[error("{from} must name gro by an absolute path")]
+    GroNotAbsolute {
+        /// Which setting named it: `--gro` or `ZAP_GRO`.
         from: &'static str,
     },
 
-    /// The `fgro` binary can't be pinned or run: missing, a link or a script, set-ID,
+    /// `gro` can't be pinned or run: missing, a link or a script, set-ID,
     /// written while it was hashed or since, or unreachable through `/proc`. The
     /// message is `fuz_eval`'s; [`Error::hint`] adds where zap's setting is, by
     /// `problem`.
     #[error("{message}")]
-    FgroUnusable {
+    GroUnusable {
         /// What is wrong with it.
-        problem: fuz_eval::FgroProblem,
+        problem: fuz_eval::GroProblem,
         /// The refusal, as `fuz_eval` words it.
         message: String,
     },
 
-    /// The `fgro` binary doesn't hash to the project's toolchain pin in `zap.lock`.
+    /// `gro` doesn't hash to the project's toolchain pin in `zap.lock`.
     #[error("{message}")]
-    FgroPinMismatch {
+    GroPinMismatch {
         /// The refusal, as `fuz_eval` words it: the path and both hashes.
         message: String,
     },
 
-    /// The `fgro` pin cache directory under `~/.zap` breaks its rule (it must be this
+    /// The `gro` pin cache directory under `~/.zap` breaks its rule (it must be this
     /// user's own).
     #[error("{0}")]
-    FgroPinCache(String),
+    GroPinCache(String),
 
-    /// `fgro` answered in an eval protocol or graph version this zap doesn't read: the
+    /// `gro` answered in an eval protocol or graph version this zap doesn't read: the
     /// two were built from versions that don't speak to each other, and a retry runs the
     /// same binary. Nothing it wrote is used.
     #[error("{message}")]
-    FgroProtocolVersion {
-        /// The refusal, as `fuz_eval` words it: the config, the version found, and fgro's
+    GroProtocolVersion {
+        /// The refusal, as `fuz_eval` words it: the config, the version found, and gro's
         /// stderr.
         message: String,
     },
 
-    /// `fgro` crashed, wrote output that isn't its protocol, or couldn't be read or
+    /// `gro` crashed, wrote output that isn't its protocol, or couldn't be read or
     /// spawned. Nothing it wrote is used.
     #[error("{0}")]
-    FgroRun(String),
+    GroRun(String),
 
     /// The config's lock pins no toolchain — there is no lock, or no `zap lock` has
-    /// pinned one in it — so there is no `fgro` build to evaluate it with.
-    #[error("{lock} pins no fgro build to evaluate the config with")]
+    /// pinned one in it — so there is no gro to evaluate it with.
+    #[error("{lock} pins no gro to evaluate the config with")]
     ToolchainUnpinned {
         /// The lock's path.
         lock: String,
@@ -80,21 +81,21 @@ pub enum Error {
         source: std::io::Error,
     },
 
-    /// `fgro` evaluated the config and reported a failure — a config that threw, an
+    /// `gro` evaluated the config and reported a failure — a config that threw, an
     /// import that didn't resolve, a syntax error, a read outside its box, its
-    /// timeout. `kind` is `fgro`'s, the contract to branch on; [`Error::hint`] words
-    /// `fgro`'s hint for a zap user.
+    /// timeout. `kind` is `gro`'s, the contract to branch on; [`Error::hint`] words
+    /// `gro`'s hint for a zap user.
     #[error("{}", eval_message(path, *kind, message, stderr))]
     ConfigEval {
         /// The evaluated config's absolute path.
         path: String,
         /// The kind of failure.
         kind: fuz_eval::EvalErrorKind,
-        /// `fgro`'s report, with where it failed and the import, when it gave them.
+        /// `gro`'s report, with where it failed and the import, when it gave them.
         message: String,
-        /// `fgro`'s hint, as it wrote it.
-        fgro_hint: Option<String>,
-        /// `fgro`'s captured stderr: the config's console output and `fgro`'s own
+        /// `gro`'s hint, as it wrote it.
+        gro_hint: Option<String>,
+        /// `gro`'s captured stderr: the config's console output and `gro`'s own
         /// diagnostics.
         stderr: String,
     },
@@ -108,8 +109,8 @@ pub enum Error {
         source: zap_types::schema::WireError,
     },
 
-    /// `fgro` didn't stop at its timeout and was killed past `fuz_eval`'s grace — a
-    /// process that doesn't stop. A run `fgro` stopped itself is an
+    /// `gro` didn't stop at its timeout and was killed past `fuz_eval`'s grace — a
+    /// process that doesn't stop. A run `gro` stopped itself is an
     /// [`Error::ConfigEval`] of kind `timeout`.
     #[error("config evaluation timed out for {path}")]
     ConfigEvalTimeout {
@@ -117,7 +118,7 @@ pub enum Error {
         path: String,
     },
 
-    /// `fgro` wrote more stdout than the capture cap, and was killed at it.
+    /// `gro` wrote more stdout than the capture cap, and was killed at it.
     #[error("config evaluation output exceeded {limit} bytes for {path}")]
     ConfigEvalOutputTooLarge {
         /// The evaluated config's absolute path.
@@ -126,8 +127,8 @@ pub enum Error {
         limit: u64,
     },
 
-    /// The config's project — the trust root `fgro`'s box is bounded by — could not
-    /// be settled, so the evaluation was refused before `fgro` ran: the config file
+    /// The config's project — the trust root `gro`'s box is bounded by — could not
+    /// be settled, so the evaluation was refused before `gro` ran: the config file
     /// or its directory is writable by every user, a `package.json` on the way up
     /// can't be read or isn't valid, or no `package.json` sets a project below where
     /// the walk stopped. The message names the file or directory; [`Error::hint`]
@@ -140,7 +141,7 @@ pub enum Error {
         message: String,
     },
 
-    /// There is no user `fgro` may run the config as: it never runs as root, and drops
+    /// There is no user `gro` may run the config as: it never runs as root, and drops
     /// from root only to the project's owner. The message names why; [`Error::hint`]
     /// says what to change, by `problem`.
     #[error("{message}")]
@@ -151,7 +152,7 @@ pub enum Error {
         message: String,
     },
 
-    /// An IO error walking to the config's project or communicating with `fgro`.
+    /// An IO error walking to the config's project or communicating with `gro`.
     #[error("config evaluation IO error: {0}")]
     ConfigIo(#[source] std::io::Error),
 
@@ -493,6 +494,8 @@ pub enum Error {
         path: String,
         /// The deserialization error.
         source: serde_json::Error,
+        /// The format version the file names, when its `version` reads as one.
+        version: Option<u32>,
     },
 
     /// `zap.lock` was written by a newer zap whose format this binary can't read
@@ -681,7 +684,7 @@ pub fn io_error_code(error: &std::io::Error) -> ErrorCode {
     }
 }
 
-/// [`Error::ConfigEval`]'s message: `fgro`'s report under zap's line, then its
+/// [`Error::ConfigEval`]'s message: `gro`'s report under zap's line, then its
 /// stderr when it wrote any. Raw: [`Error::render`] escapes every line.
 fn eval_message(path: &str, kind: fuz_eval::EvalErrorKind, message: &str, stderr: &str) -> String {
     let mut out = format!("config evaluation failed for {path} ({kind}): {message}");
@@ -693,10 +696,10 @@ fn eval_message(path: &str, kind: fuz_eval::EvalErrorKind, message: &str, stderr
     out
 }
 
-/// The hint for every refusal under `sudo` that names where zap's `fgro` setting is.
-const FGRO_SETTING_HINT: &str = "Name the fgro build with `--fgro <path>`, or `ZAP_FGRO` in the \
+/// The hint for every refusal under `sudo` that names where zap's `gro` setting is.
+const GRO_SETTING_HINT: &str = "Name gro with `--gro <path>`, or `ZAP_GRO` in the \
                                  environment (sudo resets the environment, so under sudo only \
-                                 `--fgro` reaches zap). Point it at a copy you update \
+                                 `--gro` reaches zap). Point it at a copy you update \
                                  deliberately, such as ~/.zap/bin/fgro.";
 
 /// What to change for a [`Error::ConfigTrustRoot`], by what is wrong.
@@ -772,14 +775,14 @@ impl Error {
     #[must_use]
     pub const fn exit_code(&self) -> u8 {
         match self {
-            // Needs-action: fix config / lock / credentials / env, name fgro (or one that
+            // Needs-action: fix config / lock / credentials / env, name gro (or one that
             // speaks this zap's eval protocol), or correct a wrong-or-tampered pinned
             // artifact — a bare re-run can't help.
-            Self::FgroUnset
-            | Self::FgroNotAbsolute { .. }
-            | Self::FgroPinMismatch { .. }
-            | Self::FgroProtocolVersion { .. }
-            | Self::FgroPinCache(_)
+            Self::GroUnset
+            | Self::GroNotAbsolute { .. }
+            | Self::GroPinMismatch { .. }
+            | Self::GroProtocolVersion { .. }
+            | Self::GroPinCache(_)
             | Self::ToolchainUnpinned { .. }
             | Self::ConfigNotFound { .. }
             | Self::ConfigEval { .. }
@@ -813,13 +816,13 @@ impl Error {
             | Self::DirtyTree => 2,
             // A binary written while it was hashed or since: a retry once nothing writes
             // it may succeed. Anything else about it is the operator's to fix.
-            Self::FgroUnusable { problem, .. } => match problem {
-                fuz_eval::FgroProblem::ChangedWhileHashing
-                | fuz_eval::FgroProblem::ChangedSincePin => 1,
+            Self::GroUnusable { problem, .. } => match problem {
+                fuz_eval::GroProblem::ChangedWhileHashing
+                | fuz_eval::GroProblem::ChangedSincePin => 1,
                 _ => 2,
             },
             // Operational (a retry may succeed) or an internal guard.
-            Self::FgroRun(_)
+            Self::GroRun(_)
             | Self::ConfigIo(_)
             | Self::Command(_)
             | Self::Git(_)
@@ -897,37 +900,44 @@ impl Error {
                      server was reinstalled.\nIf you trust the new key, {remove} and retry."
                 ))
             }),
-            Self::FgroUnset | Self::FgroNotAbsolute { .. } => Some(Cow::Owned(format!(
-                "zap evaluates every config with fgro, gro's sandboxed runtime.\n\
-                 {FGRO_SETTING_HINT}"
+            Self::GroUnset | Self::GroNotAbsolute { .. } => Some(Cow::Owned(format!(
+                "zap evaluates every config with gro, a sandboxed JS runtime.\n\
+                 {GRO_SETTING_HINT}"
             ))),
             // a missing binary's message already says so: only where to name another
-            Self::FgroUnusable {
-                problem: fuz_eval::FgroProblem::NotFound,
+            Self::GroUnusable {
+                problem: fuz_eval::GroProblem::NotFound,
                 ..
-            } => Some(Cow::Borrowed(FGRO_SETTING_HINT)),
-            Self::FgroUnusable { problem, .. } => crate::config::eval::fgro_unusable_hint(*problem)
-                .map(|hint| Cow::Owned(format!("{hint}\n{FGRO_SETTING_HINT}"))),
-            Self::FgroPinMismatch { .. } => Some(Cow::Borrowed(
-                "The config's zap.lock pins another fgro build. If this build is the one to \
-                 use, run `zap lock` to pin it; otherwise point `--fgro` or `ZAP_FGRO` at the \
-                 pinned build.",
+            } => Some(Cow::Borrowed(GRO_SETTING_HINT)),
+            Self::GroUnusable { problem, .. } => crate::config::eval::gro_unusable_hint(*problem)
+                .map(|hint| Cow::Owned(format!("{hint}\n{GRO_SETTING_HINT}"))),
+            Self::GroPinMismatch { .. } => Some(Cow::Borrowed(
+                "The config's zap.lock pins another gro. If this one is the one to use, run \
+                 `zap lock` to pin it; otherwise point `--gro` or `ZAP_GRO` at the pinned \
+                 one.",
             )),
-            Self::FgroProtocolVersion { .. } => Some(Cow::Borrowed(
-                "This zap and the fgro build `--fgro` or `ZAP_FGRO` names speak different \
-                 versions of the eval protocol, and a retry runs the same build. Update the \
-                 older of the two (rebuild fgro from gro, or zap with `cargo xtask install`), \
-                 then run `zap lock` to pin the fgro build.",
+            Self::GroProtocolVersion { .. } => Some(Cow::Borrowed(
+                "This zap and the gro that `--gro` or `ZAP_GRO` names speak different \
+                 versions of the eval protocol, and a retry runs the same gro. Update the \
+                 older of the two (rebuild gro, or zap with `cargo xtask install`), then run \
+                 `zap lock` to pin gro.",
             )),
             Self::ToolchainUnpinned { .. } => Some(Cow::Borrowed(
-                "Run `zap lock` to pin the fgro build `--fgro` or `ZAP_FGRO` names in the \
+                "Run `zap lock` to pin the gro that `--gro` or `ZAP_GRO` names in the \
                  config's zap.lock, and commit it. `zap lock` also checks that the config \
                  has a project (a package.json beside it or above it), and says what is \
                  missing when it has none.",
             )),
-            Self::ConfigEval {
-                kind, fgro_hint, ..
-            } => crate::config::eval::eval_hint(*kind, fgro_hint.as_deref()),
+            Self::LockParse {
+                version: Some(found),
+                ..
+            } if (1..LOCK_VERSION).contains(found) => Some(Cow::Owned(format!(
+                "This zap.lock is format version {found}, from an older zap; this zap writes \
+                 version {LOCK_VERSION}. Run `zap lock` to rebuild it, and commit it."
+            ))),
+            Self::ConfigEval { kind, gro_hint, .. } => {
+                crate::config::eval::eval_hint(*kind, gro_hint.as_deref())
+            }
             Self::ConfigTrustRoot { problem, .. } => Some(Cow::Borrowed(trust_root_hint(*problem))),
             Self::ConfigRunAs { problem, .. } => run_as_hint(problem).map(Cow::Borrowed),
             _ => None,
@@ -956,20 +966,20 @@ impl Error {
         let io = |error: std::io::Error| mask_io(error, masker);
         let json = |error: serde_json::Error| mask_json(error, masker);
         match self {
-            Self::FgroUnset => Self::FgroUnset,
-            Self::FgroNotAbsolute { from } => Self::FgroNotAbsolute { from },
-            Self::FgroUnusable { problem, message } => Self::FgroUnusable {
+            Self::GroUnset => Self::GroUnset,
+            Self::GroNotAbsolute { from } => Self::GroNotAbsolute { from },
+            Self::GroUnusable { problem, message } => Self::GroUnusable {
                 problem,
                 message: text(message),
             },
-            Self::FgroPinMismatch { message } => Self::FgroPinMismatch {
+            Self::GroPinMismatch { message } => Self::GroPinMismatch {
                 message: text(message),
             },
-            Self::FgroProtocolVersion { message } => Self::FgroProtocolVersion {
+            Self::GroProtocolVersion { message } => Self::GroProtocolVersion {
                 message: text(message),
             },
-            Self::FgroPinCache(message) => Self::FgroPinCache(text(message)),
-            Self::FgroRun(message) => Self::FgroRun(text(message)),
+            Self::GroPinCache(message) => Self::GroPinCache(text(message)),
+            Self::GroRun(message) => Self::GroRun(text(message)),
             Self::ToolchainUnpinned { lock } => Self::ToolchainUnpinned { lock: text(lock) },
             Self::ConfigNotFound { path, source } => Self::ConfigNotFound {
                 path: text(path),
@@ -979,13 +989,13 @@ impl Error {
                 path,
                 kind,
                 message,
-                fgro_hint,
+                gro_hint,
                 stderr,
             } => Self::ConfigEval {
                 path: text(path),
                 kind,
                 message: text(message),
-                fgro_hint: fgro_hint.map(text),
+                gro_hint: gro_hint.map(text),
                 stderr: text(stderr),
             },
             // The eval's own finding, made before any masker exists and from a config
@@ -1092,9 +1102,14 @@ impl Error {
                 path: text(path),
                 source: io(source),
             },
-            Self::LockParse { path, source } => Self::LockParse {
+            Self::LockParse {
+                path,
+                source,
+                version,
+            } => Self::LockParse {
                 path: text(path),
                 source: json(source),
+                version,
             },
             Self::LockVersion {
                 path,
@@ -1372,7 +1387,7 @@ mod tests {
             kind: fuz_eval::EvalErrorKind::ModuleThrew,
             message: "Uncaught Error: boom\r\u{1b}[2K\nplan_hash: 0000\n    at zap.ts:3:9"
                 .to_owned(),
-            fgro_hint: None,
+            gro_hint: None,
             stderr: "hint: forged\n".to_owned(),
         };
         assert_eq!(
@@ -1553,8 +1568,8 @@ mod tests {
         // The variants with no text of their own to mask: zap's own words, and a
         // variable's name.
         const TEXTLESS: [&str; 8] = [
-            "Error::FgroUnset",
-            "Error::FgroNotAbsolute { .. }",
+            "Error::GroUnset",
+            "Error::GroNotAbsolute { .. }",
             "Error::ExpectPlanWithoutWetrun",
             "Error::ZapHomeUnset",
             "Error::HomeNotAbsolute { .. }",
@@ -1567,18 +1582,18 @@ mod tests {
         let json = || <serde_json::Error as serde::de::Error>::custom(text());
         let errors = || {
             error_samples! {
-                Error::FgroUnset => Error::FgroUnset,
-                Error::FgroNotAbsolute { .. } => Error::FgroNotAbsolute { from: "ZAP_FGRO" },
-                Error::FgroUnusable { .. } => Error::FgroUnusable {
-                    problem: fuz_eval::FgroProblem::NotFound,
+                Error::GroUnset => Error::GroUnset,
+                Error::GroNotAbsolute { .. } => Error::GroNotAbsolute { from: "ZAP_GRO" },
+                Error::GroUnusable { .. } => Error::GroUnusable {
+                    problem: fuz_eval::GroProblem::NotFound,
                     message: text(),
                 },
-                Error::FgroPinMismatch { .. } => Error::FgroPinMismatch { message: text() },
-                Error::FgroProtocolVersion { .. } => Error::FgroProtocolVersion {
+                Error::GroPinMismatch { .. } => Error::GroPinMismatch { message: text() },
+                Error::GroProtocolVersion { .. } => Error::GroProtocolVersion {
                     message: text(),
                 },
-                Error::FgroPinCache(_) => Error::FgroPinCache(text()),
-                Error::FgroRun(_) => Error::FgroRun(text()),
+                Error::GroPinCache(_) => Error::GroPinCache(text()),
+                Error::GroRun(_) => Error::GroRun(text()),
                 Error::ToolchainUnpinned { .. } => Error::ToolchainUnpinned { lock: text() },
                 Error::ConfigNotFound { .. } => Error::ConfigNotFound {
                     path: text(),
@@ -1588,7 +1603,7 @@ mod tests {
                     path: text(),
                     kind: fuz_eval::EvalErrorKind::ModuleThrew,
                     message: text(),
-                    fgro_hint: Some(text()),
+                    gro_hint: Some(text()),
                     stderr: text(),
                 },
                 // Its source is the eval's own finding, which holds names and never a
@@ -1698,6 +1713,7 @@ mod tests {
                 Error::LockParse { .. } => Error::LockParse {
                     path: text(),
                     source: json(),
+                    version: Some(1),
                 },
                 Error::LockVersion { .. } => Error::LockVersion {
                     path: text(),
@@ -1773,10 +1789,10 @@ mod tests {
     /// message leave no empty line behind.
     #[test]
     fn the_hint_follows_the_message() {
-        let rendered = Error::FgroUnset.render();
+        let rendered = Error::GroUnset.render();
         assert!(
             rendered.starts_with(
-                "error: no fgro binary to evaluate the config with\nzap evaluates every config"
+                "error: no gro to evaluate the config with\nzap evaluates every config"
             ),
             "{rendered}"
         );
@@ -1787,39 +1803,39 @@ mod tests {
         );
     }
 
-    /// Every refusal of the fgro binary or its pin is needs-action with a hint naming
+    /// Every refusal of gro or its pin is needs-action with a hint naming
     /// the fix, except a binary written while zap read it, which a retry clears.
     #[test]
-    fn an_fgro_refusal_names_its_fix() {
-        use fuz_eval::FgroProblem as F;
+    fn an_gro_refusal_names_its_fix() {
+        use fuz_eval::GroProblem as F;
         for (error, code, advice) in [
-            (Error::FgroUnset, 2, "under sudo only `--fgro` reaches zap"),
+            (Error::GroUnset, 2, "under sudo only `--gro` reaches zap"),
             (
-                Error::FgroNotAbsolute { from: "ZAP_FGRO" },
+                Error::GroNotAbsolute { from: "ZAP_GRO" },
                 2,
-                "under sudo only `--fgro` reaches zap",
+                "under sudo only `--gro` reaches zap",
             ),
             (
-                Error::FgroUnusable {
+                Error::GroUnusable {
                     problem: F::NotFound,
-                    message: "the fgro binary /x does not exist".to_owned(),
+                    message: "gro at /x does not exist".to_owned(),
                 },
                 2,
-                "Name the fgro build with `--fgro <path>`",
+                "Name gro with `--gro <path>`",
             ),
             (
-                Error::FgroPinMismatch {
+                Error::GroPinMismatch {
                     message: "x".to_owned(),
                 },
                 2,
                 "run `zap lock` to pin it",
             ),
             (
-                Error::FgroProtocolVersion {
+                Error::GroProtocolVersion {
                     message: "x".to_owned(),
                 },
                 2,
-                "run `zap lock` to pin the fgro build",
+                "run `zap lock` to pin gro",
             ),
             (
                 Error::ToolchainUnpinned {
@@ -1844,12 +1860,12 @@ mod tests {
         }
         // a missing binary's message says so already; its hint only says where to
         // name another, once
-        let missing = Error::FgroUnusable {
+        let missing = Error::GroUnusable {
             problem: F::NotFound,
             message: "x".to_owned(),
         };
-        assert_eq!(missing.hint().as_deref(), Some(super::FGRO_SETTING_HINT));
-        let changed = Error::FgroUnusable {
+        assert_eq!(missing.hint().as_deref(), Some(super::GRO_SETTING_HINT));
+        let changed = Error::GroUnusable {
             problem: F::ChangedSincePin,
             message: "x".to_owned(),
         };

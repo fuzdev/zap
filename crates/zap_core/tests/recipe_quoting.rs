@@ -10,7 +10,7 @@
 //! that would run code, before anything runs; a well-formed name and address, which a
 //! stand-in `getent` resolves, let the command run with the hostile email as one word.
 //!
-//! Requires `ZAP_FGRO` (config eval); checks nothing without it, where
+//! Requires `ZAP_GRO` (config eval); checks nothing without it, where
 //! `required_programs.rs` fails.
 
 mod common;
@@ -21,7 +21,7 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
-use common::{fgro_available, pinned};
+use common::{gro_available, pinned};
 use zap_core::config::eval_config;
 use zap_core::resolve::{UnsafeValue, resolve_command, set_env_overlay};
 use zap_types::schema::ResourceKind;
@@ -34,8 +34,8 @@ const PASSES_THE_CHECK: &str = "x/fullchain.pem -o -e / -o -f /nonexistent";
 
 #[tokio::test]
 async fn a_recipe_command_takes_a_referenced_value_as_one_word() {
-    if !fgro_available() {
-        eprintln!("skipping the recipe quoting test: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping the recipe quoting test: ZAP_GRO not set");
         return;
     }
     assert!(set_env_overlay(HashMap::from([

@@ -3,14 +3,14 @@
 # diffed, and detected (and `absent` / `converged` applied) by one zap, as user `op`
 # with its home at `/home/op`, under bwrap (needs unprivileged user namespaces).
 #
-#   ZAP_FGRO=<abs fgro> ./recapture.sh                     # the working tree's debug zap
-#   ZAP_FGRO=<abs fgro> BIN=<a zap> ./recapture.sh
-#   ZAP_FGRO=<abs fgro> CASES='held drifted' ./recapture.sh  # plan / plan-diff / detect only
+#   ZAP_GRO=<abs gro> ./recapture.sh                     # the working tree's debug zap
+#   ZAP_GRO=<abs gro> BIN=<a zap> ./recapture.sh
+#   ZAP_GRO=<abs gro> CASES='held drifted' ./recapture.sh  # plan / plan-diff / detect only
 #
 # Writes `<case>.<command>.new.out` (and `invalid.plan.new.err`) beside this script.
 # `tracked.*.zap.lock` is not produced here: it needs the original fetched bytes.
 #
-# The zap evaluates every config with the `fgro` that `ZAP_FGRO` names, by absolute
+# The zap evaluates every config with the `gro` that `ZAP_GRO` names, by absolute
 # path, through a lock that pins it. Each case is its own project (a `package.json`
 # beside its `zap.ts`) and starts beside a `zap.lock` holding that toolchain pin and
 # no entry, the lock the differential harness stages: the pin is minted once by
@@ -18,7 +18,7 @@
 #
 # The committed `.old.out` captures are frozen. They were made by an older zap that
 # evaluated the config with Deno and read env references as `$$VAR$$`; this script
-# drives only a zap that evaluates through `fgro` and reads them as `zap.env`, so it
+# drives only a zap that evaluates through `gro` and reads them as `zap.env`, so it
 # can't remake them, and `GEN=old` is refused.
 #
 # The setup runs under `set -e`, so a step that fails (a directory, a config, the pin)
@@ -36,10 +36,10 @@ if [ "$GEN" != new ]; then
 	echo "GEN=$GEN: only GEN=new can be captured; the .old.out captures are frozen" >&2
 	exit 2
 fi
-FGRO=${ZAP_FGRO:?set ZAP_FGRO to the fgro binary that evaluates the configs, by absolute path}
-case $FGRO in /*) ;; *) echo "ZAP_FGRO must be an absolute path: $FGRO" >&2; exit 2 ;; esac
-if [ ! -f "$FGRO" ] || [ -L "$FGRO" ]; then
-	echo "ZAP_FGRO must name the fgro binary itself, not a link: $FGRO" >&2
+GRO=${ZAP_GRO:?set ZAP_GRO to the gro that evaluates the configs, by absolute path}
+case $GRO in /*) ;; *) echo "ZAP_GRO must be an absolute path: $GRO" >&2; exit 2 ;; esac
+if [ ! -f "$GRO" ] || [ -L "$GRO" ]; then
+	echo "ZAP_GRO must name gro itself, not a link: $GRO" >&2
 	exit 2
 fi
 S=$(mktemp -d)
@@ -163,31 +163,31 @@ EOF
 sandbox() { # case zap-home zap-args…
 	local case=$1 zap_home=$2
 	shift 2
-	# the fgro binary is bound read-only at its own path: the tmpfs over /home hides
+	# gro is bound read-only at its own path: the tmpfs over /home hides
 	# it when it lives under another user's home
-	bwrap --dev-bind / / --tmpfs /home --bind "$HOME" "$HOME" --ro-bind "$FGRO" "$FGRO" \
+	bwrap --dev-bind / / --tmpfs /home --bind "$HOME" "$HOME" --ro-bind "$GRO" "$GRO" \
 		--bind "$S/home" /home/op \
 		--ro-bind "$S/etc/passwd" /etc/passwd --ro-bind "$S/etc/group" /etc/group \
 		--unshare-user --uid 1000 --gid 1000 --chdir "/home/op/cfg/$case" \
-		/usr/bin/env -i PATH="$PATH" HOME=/home/op ZAP_HOME="/home/op/$zap_home" ZAP_FGRO="$FGRO" \
+		/usr/bin/env -i PATH="$PATH" HOME=/home/op ZAP_HOME="/home/op/$zap_home" ZAP_GRO="$GRO" \
 		"$BIN" "$@" zap.ts
 }
 
 # the toolchain pin: `zap lock` mints it on a config with nothing to lock, and every
 # case starts beside a lock holding it and no entry (`fixture::toolchain_lock`)
 if ! sandbox pin .zh-pin lock > /dev/null; then
-	echo "zap lock failed to pin $FGRO" >&2
+	echo "zap lock failed to pin $GRO" >&2
 	exit 1
 fi
 rm -rf "$S/home/.zh-pin"
-pin=$(sed -n 's/^ *"fgro_blake3": "\([0-9a-f]\{64\}\)".*$/\1/p' "$S/home/cfg/pin/zap.lock")
+pin=$(sed -n 's/^ *"gro_blake3": "\([0-9a-f]\{64\}\)".*$/\1/p' "$S/home/cfg/pin/zap.lock")
 if [ -z "$pin" ]; then
-	echo "no fgro_blake3 in the minted lock:" >&2
+	echo "no gro_blake3 in the minted lock:" >&2
 	cat "$S/home/cfg/pin/zap.lock" >&2
 	exit 1
 fi
 for c in $CASES_ALL; do
-	printf '{\n  "version": 2,\n  "toolchain": {\n    "fgro_blake3": "%s"\n  },\n  "entries": {}\n}\n' \
+	printf '{\n  "version": 4,\n  "toolchain": {\n    "gro_blake3": "%s"\n  },\n  "entries": {}\n}\n' \
 		"$pin" > "$S/home/cfg/$c/zap.lock"
 done
 

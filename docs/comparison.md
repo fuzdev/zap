@@ -44,7 +44,7 @@ verdict comes first; the side-by-side tables are [at the end](#at-a-glance).
 - **You're container-native.** Kamal, Compose, Dokku, Coolify; Zap can still
   converge the host underneath.
 - **You need branching on mid-run results.** Ansible, or a script.
-- **Your machine can't run `fgro`.** It needs x86_64 Linux with Landlock ABI 6
+- **Your machine can't run `gro`.** It needs x86_64 Linux with Landlock ABI 6
   (kernel 6.12 or later).
 - **You need a module ecosystem and community support.** Zap is pre-alpha with
   one maintainer. Ansible.
@@ -297,7 +297,7 @@ understanding and are kept general on purpose.
 
 | Tool | Operator machine needs | Target needs | Server or state backend | State of record | Reaches the target by | Many hosts |
 |---|---|---|---|---|---|---|
-| **Zap** | one binary plus **fgro** (Gro's runtime), `ssh` | `sshd`, POSIX shell, `sudo` | none | the live machine, plus `zap.lock` for pins | SSH, or local | one host per config, resources in order |
+| **Zap** | one binary plus **gro** (Gro's runtime), `ssh` | `sshd`, POSIX shell, `sudo` | none | the live machine, plus `zap.lock` for pins | SSH, or local | one host per config, resources in order |
 | Ansible | Python | SSH plus **Python** (except `raw`) | none (AWX optional) | the machine | SSH; `ansible-pull` | yes, inventory, parallel forks |
 | pyinfra | Python | SSH plus shell | none | the machine | SSH, local, Docker | yes, parallel |
 | Terraform / OpenTofu | one binary plus providers | n/a (APIs) | local state file by default; remote backend with locking for teams | the state file | provider APIs | n/a: resources, not hosts |

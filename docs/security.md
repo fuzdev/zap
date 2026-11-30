@@ -18,7 +18,7 @@ configs you didn't write; see [the config is first-party](#the-config-is-first-p
 
 What this means for writing a config is in
 [configs.md](./configs.md#the-sandbox). The walls themselves: `zap.ts` runs in
-`fgro eval`, Gro's runtime, a separate binary Zap runs once per evaluation. Its
+`gro eval`, Gro's runtime, a separate program Zap runs once per evaluation. Its
 walls are its own, set up before any of the config's code, or V8 itself, runs:
 
 - **a kernel box**: Landlock admits reads only under the config's project and
@@ -97,14 +97,14 @@ passwd database; a static (musl) `zap` reads only `/etc/passwd` and `nscd`, so a
 known only through LDAP, sssd, or systemd-homed can have no entry there, and the
 evaluation is then refused.
 
-**The evaluator is pinned.** Zap runs the `fgro` binary `--fgro` or `ZAP_FGRO`
+**The evaluator is pinned.** Zap runs the gro `--gro` or `ZAP_GRO`
 names, by absolute path, never one found on `PATH`, and only when its blake3 is
 the toolchain pin in the config's `zap.lock`; `zap lock` is the one command that
 records the pin rather than checking it ([lock.md](./lock.md#the-toolchain-pin)).
-The binary is opened once and run through the descriptor that was checked, so
-a binary replaced at its path afterward isn't what runs. Its blake3 is read
+Gro is opened once and run through the descriptor that was checked, so
+a file replaced at its path afterward isn't what runs. Its blake3 is read
 through that descriptor, or, once the file has settled, from the pin cache
-(`~/.zap/cache/fgro_pins/`, private to the user Zap runs as): an entry there
+(`~/.zap/cache/gro_pins/`, private to the user Zap runs as): an entry there
 names the blake3 of a file by its device, inode, size, and modification and
 change times, and a file whose metadata matches an entry isn't hashed again.
 A write moves the change time, but only to the filesystem's timestamp
@@ -112,8 +112,8 @@ granularity, so an entry is written only for a file whose times are a couple of
 seconds old, and a clock set back across that margin, or a network filesystem
 whose server's clock lags, defeats it. A write to the file itself between the
 check and the exec, by anyone who can write it, is caught only on a best-effort
-basis. A link at the binary's own name, a wrapper
-script, or a set-ID binary is refused.
+basis. A link at gro's own name, a wrapper
+script, or a set-ID file is refused.
 
 **Reads are the project's.** A config reads nothing but the modules it imports,
 from its project and the packages the project links. What stays the operator's:
@@ -122,7 +122,7 @@ package installed as a directory included. The ownership walk doesn't read ACLs,
 and the evaluator reads the disk again after Zap's walk: a project that changed
 in between is caught by its report, not prevented. With `ZAP_EVAL_CACHE=skip`, a
 cache hit is served without running the evaluator, so the project walk and the
-evaluator's report aren't checked on a hit; the `fgro` binary is still held to
+evaluator's report aren't checked on a hit; gro is still held to
 its pin ([cli.md](./cli.md#environment-variables-zap-reads)).
 
 ### The config is first-party

@@ -14,7 +14,7 @@
  * - `alpine_certbot_reload_nginx_hook` is the deploy hook that reloads nginx via
  *   OpenRC after a renewal; the cron script passes no hook of its own.
  *
- * Pure functions evaluated in zap's sandboxed config eval (`fgro eval`).
+ * Pure functions evaluated in zap's sandboxed config eval (`gro eval`).
  *
  * @module
  */

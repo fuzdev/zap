@@ -9,11 +9,11 @@ are ordinary functions. The config only _describes_: it runs in a sandbox and
 emits JSON. Zap evaluates it once, before it reads the machine; what executes is the plan
 built from that JSON, and none of your TypeScript runs on the target.
 
-**What runs the config? Can I use Node, Deno, or Bun?** `fgro eval`, Gro's
+**What runs the config? Can I use Node, Deno, or Bun?** `gro eval`, Gro's
 runtime. Zap is a compiled Rust binary and can't run TypeScript itself, so
-`fgro` evaluates the config in a kernel sandbox that reads only the config's
+`gro` evaluates the config in a kernel sandbox that reads only the config's
 project and the packages it links ([the sandbox](./configs.md#the-sandbox)).
-Each project pins one `fgro` build by hash in `zap.lock`. Node, Deno, and Bun
+Each project pins one gro by hash in `zap.lock`. Node, Deno, and Bun
 have no such sandbox, so Zap doesn't support them. Nothing runs on the target
 but shell.
 
@@ -23,7 +23,7 @@ resolved when Zap acts. Resolved values are masked in every output, and the lock
 file and last-run report hold a fixed token for each recognized secret
 ([env.md](./env.md#secrets); list others with `zap.mask()`).
 
-**What is `zap.lock` and should I commit it?** It pins the `fgro` build that
+**What is `zap.lock` and should I commit it?** It pins the gro that
 evaluates the config, and fetched content (a `remote` file, a `build` source) to
 the hash of the bytes you approved. Commit
 it with `zap.ts`. It changes only when you run `zap update`, `zap lock`, or an
@@ -91,7 +91,7 @@ fleet with parallel execution, Zap is the wrong tool; see
 **Does Zap work on macOS, Arch, Fedora, Windows?** No. Debian/Ubuntu and
 Alpine. `pacman`, `brew`, and `launchd` parse in the schema but have no backend,
 so their resources read undetermined, and the TypeScript types leave them out. Running Zap _from_ macOS against a Linux
-host is unsupported: `fgro`'s sandbox needs Linux, so your side does too.
+host is unsupported: `gro`'s sandbox needs Linux, so your side does too.
 
 **Is Zap stable?** No: pre-alpha, one maintainer, and the schema and CLI change
 without compatibility layers. [stability.md](./stability.md) names the surfaces

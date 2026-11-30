@@ -3,7 +3,7 @@
 //! The correctness core is exercised **without an eval**: `resolve_lock` (cold-start
 //! mint / stale-config / idempotent re-validate) and `execute_plan` materializing a
 //! tracked file from the lock pin run against an in-memory `ZapConfig` + a real local
-//! HTTP server (dep-free, a std `TcpListener` on a worker thread). One fgro-gated test
+//! HTTP server (dep-free, a std `TcpListener` on a worker thread). One gro-gated test
 //! covers the `run_lock_check` config↔lock wiring. Real-target execution stays manual.
 
 #![expect(
@@ -18,7 +18,7 @@ mod scratch;
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 
-use common::{fgro, fgro_available, local_machine};
+use common::{gro, gro_available, local_machine};
 use zap_core::commands::lock::{LockCheckReport, run_lock_check_in};
 use zap_core::commands::render_lock_check;
 use zap_core::connection::Connection;
@@ -1520,12 +1520,12 @@ fn all_absent(resources: &[Resource]) -> BTreeMap<ResourceId, zap_types::detecte
         .collect()
 }
 
-// --- fgro-gated: the run_lock_check config↔lock wiring ---
+// --- gro-gated: the run_lock_check config↔lock wiring ---
 
 #[tokio::test]
 async fn run_lock_check_reports_a_missing_entry() {
-    if !fgro_available() {
-        eprintln!("skipping run_lock_check_reports_a_missing_entry: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping run_lock_check_reports_a_missing_entry: ZAP_GRO not set");
         return;
     }
     let dir = scratch::tempdir().unwrap();
@@ -1548,7 +1548,7 @@ async fn run_lock_check_reports_a_missing_entry() {
     .unwrap();
 
     // No lock yet → the eligible tracked file is missing an entry → exit 1.
-    let report = run_lock_check_in(Some(home.path()), fgro(), &config_path)
+    let report = run_lock_check_in(Some(home.path()), gro(), &config_path)
         .await
         .unwrap();
     assert_eq!(report.standing.missing, vec!["zig".to_owned()]);
@@ -1561,9 +1561,9 @@ async fn run_lock_check_reports_a_missing_entry() {
 /// by `zap lock`.
 #[tokio::test]
 async fn run_update_refreshes_a_stale_entry_with_an_unchanged_pin() {
-    if !fgro_available() {
+    if !gro_available() {
         eprintln!(
-            "skipping run_update_refreshes_a_stale_entry_with_an_unchanged_pin: ZAP_FGRO not set"
+            "skipping run_update_refreshes_a_stale_entry_with_an_unchanged_pin: ZAP_GRO not set"
         );
         return;
     }
@@ -1604,13 +1604,13 @@ async fn run_update_refreshes_a_stale_entry_with_an_unchanged_pin() {
         },
     );
     write_zap_lock(&lock_path_for(&config_path), &lock).unwrap();
-    let stale = run_lock_check_in(Some(home.path()), fgro(), &config_path)
+    let stale = run_lock_check_in(Some(home.path()), gro(), &config_path)
         .await
         .unwrap();
     assert_eq!(stale.standing.stale, vec!["zig".to_owned()]);
 
     let report =
-        zap_core::commands::update::run_update_in(Some(home.path()), fgro(), &config_path, &[])
+        zap_core::commands::update::run_update_in(Some(home.path()), gro(), &config_path, &[])
             .await
             .unwrap();
     assert!(
@@ -1626,7 +1626,7 @@ async fn run_update_refreshes_a_stale_entry_with_an_unchanged_pin() {
     assert!(rendered.contains("Refreshed"), "got: {rendered}");
 
     // The rewritten entry keeps the pin and now carries the current config_hash.
-    let current = run_lock_check_in(Some(home.path()), fgro(), &config_path)
+    let current = run_lock_check_in(Some(home.path()), gro(), &config_path)
         .await
         .unwrap();
     assert!(
@@ -1650,8 +1650,8 @@ async fn run_update_refreshes_a_stale_entry_with_an_unchanged_pin() {
 /// rotated upstream key — and the advance is what the lock's diff shows.
 #[tokio::test]
 async fn run_update_advances_an_apt_key_pin() {
-    if !fgro_available() {
-        eprintln!("skipping run_update_advances_an_apt_key_pin: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping run_update_advances_an_apt_key_pin: ZAP_GRO not set");
         return;
     }
     let rotated = b"rotated pgdg key\n".to_vec();
@@ -1686,13 +1686,13 @@ async fn run_update_advances_an_apt_key_pin() {
         entry_with_pin(&resource, &no_names(), env(&[]), "the old key"),
     );
     write_zap_lock(&lock_path_for(&config_path), &lock).unwrap();
-    let current = run_lock_check_in(Some(home.path()), fgro(), &config_path)
+    let current = run_lock_check_in(Some(home.path()), gro(), &config_path)
         .await
         .unwrap();
     assert_eq!(current.exit_code(), 0, "{:?}", current.standing);
 
     let report =
-        zap_core::commands::update::run_update_in(Some(home.path()), fgro(), &config_path, &[])
+        zap_core::commands::update::run_update_in(Some(home.path()), gro(), &config_path, &[])
             .await
             .unwrap();
     assert!(
@@ -1715,8 +1715,8 @@ async fn run_update_advances_an_apt_key_pin() {
 
 #[tokio::test]
 async fn run_lock_check_reports_a_stale_entry() {
-    if !fgro_available() {
-        eprintln!("skipping run_lock_check_reports_a_stale_entry: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping run_lock_check_reports_a_stale_entry: ZAP_GRO not set");
         return;
     }
     let dir = scratch::tempdir().unwrap();
@@ -1754,7 +1754,7 @@ async fn run_lock_check_reports_a_stale_entry() {
     );
     write_zap_lock(&lock_path_for(&config_path), &lock).unwrap();
 
-    let report = run_lock_check_in(Some(home.path()), fgro(), &config_path)
+    let report = run_lock_check_in(Some(home.path()), gro(), &config_path)
         .await
         .unwrap();
     assert_eq!(report.standing.stale, vec!["zig".to_owned()]);
@@ -1768,8 +1768,8 @@ async fn run_lock_check_reports_a_stale_entry() {
 /// under any other value of it.
 #[tokio::test]
 async fn the_lock_commands_mask_by_the_configs_own_lists() {
-    if !fgro_available() {
-        eprintln!("skipping the_lock_commands_mask_by_the_configs_own_lists: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping the_lock_commands_mask_by_the_configs_own_lists: ZAP_GRO not set");
         return;
     }
     for command in ["lock", "update"] {
@@ -1803,14 +1803,14 @@ async fn the_lock_commands_mask_by_the_configs_own_lists() {
         }];
         if command == "lock" {
             let report =
-                zap_core::commands::lock::run_lock_in(Some(home.path()), fgro(), &config_path)
+                zap_core::commands::lock::run_lock_in(Some(home.path()), gro(), &config_path)
                     .await
                     .unwrap();
             assert_eq!(report.name_only, noted);
         } else {
             let report = zap_core::commands::update::run_update_in(
                 Some(home.path()),
-                fgro(),
+                gro(),
                 &config_path,
                 &[],
             )
@@ -1819,7 +1819,7 @@ async fn the_lock_commands_mask_by_the_configs_own_lists() {
             assert_eq!(report.exit_code(), 0, "{:?}", report.outcomes);
             assert_eq!(report.name_only, noted);
         }
-        let checked = run_lock_check_in(Some(home.path()), fgro(), &config_path)
+        let checked = run_lock_check_in(Some(home.path()), gro(), &config_path)
             .await
             .unwrap();
         assert_eq!(checked.name_only, noted, "zap lock --check");
@@ -1952,7 +1952,7 @@ fn the_lock_reports_render_what_is_addressed_by_name_only() {
     );
 
     // `zap lock` and `zap update`.
-    let toolchain = ContentHash::of_bytes(b"fgro");
+    let toolchain = ContentHash::of_bytes(b"gro");
     let locked = zap_core::commands::LockReport {
         path: "zap.lock".to_owned(),
         toolchain: toolchain.clone(),
@@ -1963,7 +1963,7 @@ fn the_lock_reports_render_what_is_addressed_by_name_only() {
     assert_eq!(
         zap_core::commands::render_lock(&locked),
         format!(
-            "pinned fgro {}\nwrote zap.lock — pinned 1 resource(s): zig\n{note}",
+            "pinned gro {}\nwrote zap.lock — pinned 1 resource(s): zig\n{note}",
             toolchain.as_str()
         )
     );
@@ -2061,9 +2061,9 @@ async fn a_cold_start_refuses_to_mint_from_a_url_with_an_unset_reference() {
 
 #[tokio::test]
 async fn the_lock_commands_refuse_to_mint_from_a_url_with_an_unset_reference() {
-    if !fgro_available() {
+    if !gro_available() {
         eprintln!(
-            "skipping the_lock_commands_refuse_to_mint_from_a_url_with_an_unset_reference: ZAP_FGRO not set"
+            "skipping the_lock_commands_refuse_to_mint_from_a_url_with_an_unset_reference: ZAP_GRO not set"
         );
         return;
     }
@@ -2077,7 +2077,7 @@ async fn the_lock_commands_refuse_to_mint_from_a_url_with_an_unset_reference() {
     let config_path = write_tracked_config(dir.path(), &url);
     let written = std::fs::read(lock_path_for(&config_path)).ok();
 
-    let error = zap_core::commands::lock::run_lock_in(Some(home.path()), fgro(), &config_path)
+    let error = zap_core::commands::lock::run_lock_in(Some(home.path()), gro(), &config_path)
         .await
         .unwrap_err();
     assert!(
@@ -2087,7 +2087,7 @@ async fn the_lock_commands_refuse_to_mint_from_a_url_with_an_unset_reference() {
     assert_eq!(error.exit_code(), 2);
 
     let report =
-        zap_core::commands::update::run_update_in(Some(home.path()), fgro(), &config_path, &[])
+        zap_core::commands::update::run_update_in(Some(home.path()), gro(), &config_path, &[])
             .await
             .unwrap();
     // the entry fails with the code the error has from `zap lock`
@@ -2190,9 +2190,9 @@ async fn a_failed_cold_start_fetch_names_the_declared_url() {
 
 #[tokio::test]
 async fn the_lock_commands_failed_fetch_names_the_declared_url() {
-    if !fgro_available() {
+    if !gro_available() {
         eprintln!(
-            "skipping the_lock_commands_failed_fetch_names_the_declared_url: ZAP_FGRO not set"
+            "skipping the_lock_commands_failed_fetch_names_the_declared_url: ZAP_GRO not set"
         );
         return;
     }
@@ -2203,14 +2203,14 @@ async fn the_lock_commands_failed_fetch_names_the_declared_url() {
             write_tracked_config(dir.path(), &format!("{base}/zig?token={}", marker("PATH")));
 
         // `zap lock`: the error the binary prints.
-        let error = zap_core::commands::lock::run_lock_in(Some(home.path()), fgro(), &config_path)
+        let error = zap_core::commands::lock::run_lock_in(Some(home.path()), gro(), &config_path)
             .await
             .unwrap_err();
         assert_names_only_the_reference(&error.to_string(), &marker("PATH"));
 
         // `zap update`: the outcome it renders (and holds).
         let report =
-            zap_core::commands::update::run_update_in(Some(home.path()), fgro(), &config_path, &[])
+            zap_core::commands::update::run_update_in(Some(home.path()), gro(), &config_path, &[])
                 .await
                 .unwrap();
         assert_eq!(report.exit_code(), 1);
@@ -2232,9 +2232,9 @@ async fn the_lock_commands_failed_fetch_names_the_declared_url() {
 async fn a_dry_apply_holds_a_resource_whose_pin_it_cannot_mint() {
     use zap_core::commands::apply::{ApplyOptions, render_apply, run_apply_in};
 
-    if !fgro_available() {
+    if !gro_available() {
         eprintln!(
-            "skipping a_dry_apply_holds_a_resource_whose_pin_it_cannot_mint: ZAP_FGRO not set"
+            "skipping a_dry_apply_holds_a_resource_whose_pin_it_cannot_mint: ZAP_GRO not set"
         );
         return;
     }
@@ -2251,7 +2251,7 @@ async fn a_dry_apply_holds_a_resource_whose_pin_it_cannot_mint() {
 
     let dry = run_apply_in(
         Some(home.path()),
-        fgro(),
+        gro(),
         &config_path,
         ApplyOptions::default(),
     )
@@ -2276,7 +2276,7 @@ async fn a_dry_apply_holds_a_resource_whose_pin_it_cannot_mint() {
     // `--no-lock`: no mint is tried, so the resource holds as any unpinned one does.
     let offline = run_apply_in(
         Some(home.path()),
-        fgro(),
+        gro(),
         &config_path,
         ApplyOptions {
             no_lock: true,
@@ -2296,7 +2296,7 @@ async fn a_dry_apply_holds_a_resource_whose_pin_it_cannot_mint() {
     for no_lock in [false, true] {
         let error = run_apply_in(
             Some(home.path()),
-            fgro(),
+            gro(),
             &config_path,
             ApplyOptions {
                 wetrun: true,
@@ -2402,9 +2402,9 @@ fn write_two_unmintable_config(dir: &std::path::Path) -> std::path::PathBuf {
 async fn a_dry_apply_names_each_unmintable_resources_own_reference() {
     use zap_core::commands::apply::{ApplyOptions, run_apply_in};
 
-    if !fgro_available() {
+    if !gro_available() {
         eprintln!(
-            "skipping a_dry_apply_names_each_unmintable_resources_own_reference: ZAP_FGRO not set"
+            "skipping a_dry_apply_names_each_unmintable_resources_own_reference: ZAP_GRO not set"
         );
         return;
     }
@@ -2413,7 +2413,7 @@ async fn a_dry_apply_names_each_unmintable_resources_own_reference() {
     let config_path = write_two_unmintable_config(dir.path());
     let dry = run_apply_in(
         Some(home.path()),
-        fgro(),
+        gro(),
         &config_path,
         ApplyOptions::default(),
     )
@@ -2438,8 +2438,8 @@ async fn a_dry_apply_names_each_unmintable_resources_own_reference() {
 /// only those — whatever became of the update itself.
 #[tokio::test]
 async fn update_notes_only_its_targets_name_only_references() {
-    if !fgro_available() {
-        eprintln!("skipping update_notes_only_its_targets_name_only_references: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping update_notes_only_its_targets_name_only_references: ZAP_GRO not set");
         return;
     }
     let dir = scratch::tempdir().unwrap();
@@ -2447,7 +2447,7 @@ async fn update_notes_only_its_targets_name_only_references() {
     let config_path = write_two_unmintable_config(dir.path());
     let report = zap_core::commands::update::run_update_in(
         Some(home.path()),
-        fgro(),
+        gro(),
         &config_path,
         &["zag".to_owned()],
     )

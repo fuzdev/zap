@@ -5,7 +5,7 @@
  * `[DEFAULT]` + `[sshd]` jail config a hardened host carries. The defaults are a
  * complete baseline; callers only override a value to diverge intentionally.
  *
- * Recipes are imported at config eval time inside `fgro eval`'s sandbox,
+ * Recipes are imported at config eval time inside `gro eval`'s sandbox,
  * which has no network, no writes, and no environment, and where the clock and
  * randomness throw. This module is therefore a **pure function**: it only assembles a
  * string from its arguments — no I/O, no clock, no randomness, no imports

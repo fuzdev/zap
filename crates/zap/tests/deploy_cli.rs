@@ -5,7 +5,7 @@
 //! nothing is evaluated or contacted.
 //!
 //! A wetrun from a dirty checkout without `--force` is refused before the target is
-//! contacted: gated on `ZAP_FGRO` (config eval) and `git`, against an unreachable
+//! contacted: gated on `ZAP_GRO` (config eval) and `git`, against an unreachable
 //! `.invalid` host, so a refusal that came after the connection would read as a
 //! connectivity error instead.
 
@@ -21,7 +21,7 @@ mod scratch;
 use std::path::Path;
 use std::process::Command;
 
-use common::fgro_available;
+use common::gro_available;
 
 fn zap(args: &[&str]) -> std::process::Output {
     let home = tempfile::tempdir().unwrap();
@@ -76,7 +76,7 @@ fn git(dir: &Path, args: &[&str]) {
 
 #[test]
 fn a_dirty_wetrun_without_force_is_refused_before_the_target() {
-    if !fgro_available() || !git_available() {
+    if !gro_available() || !git_available() {
         eprintln!("skipping a_dirty_wetrun_without_force_is_refused_before_the_target");
         return;
     }

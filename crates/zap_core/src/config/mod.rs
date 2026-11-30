@@ -1,23 +1,23 @@
-//! Config evaluation — runs `zap.ts` through a pinned `fgro eval` (gro's runtime, via
+//! Config evaluation — runs `zap.ts` through a pinned `gro eval` (gro's runtime, via
 //! the shared `fuz_eval` crate) and parses the value into the `zap_types` schema.
 //!
 //! The operator-facing builder API, and the tables of ambient inputs a config is
 //! refused, are [`DRIVER_JS`], an ES module (`builder_fgro.js`, embedded at compile
-//! time) written to `fgro`'s stdin as its driver. The spawn and the parse live in
-//! [`eval`]; which `fgro` runs, and the blake3 it must hash to, are [`fgro`]'s.
+//! time) written to `gro`'s stdin as its driver. The spawn and the parse live in
+//! [`eval`]; which `gro` runs, and the blake3 it must hash to, are [`gro`]'s.
 
 pub mod eval;
 pub mod eval_cache;
-pub mod fgro;
+pub mod gro;
 
 pub use eval::{EvaluatedConfig, eval_config, eval_config_raw};
 pub use eval_cache::{EvalCacheMode, EvalCacheObservation, eval_cached, mode_from_env};
 
 /// The embedded eval driver (the builder API and the refused ambient inputs), written
-/// to `fgro eval`'s stdin.
+/// to `gro eval`'s stdin.
 ///
 /// Read from `builder_fgro.js` beside this module and embedded at compile time; its
-/// blake3 is part of the eval cache's key ([`eval_cache`]) and is what `fgro`'s
+/// blake3 is part of the eval cache's key ([`eval_cache`]) and is what `gro`'s
 /// envelope must name. It lives under `crates/`, outside the site's `src/`, so the
 /// site's JS tooling doesn't format it, and `eslint.config.js` ignores it. Must stay in
 /// sync with `zap_types::schema` — it returns the JSON that schema parses.
@@ -92,7 +92,7 @@ mod tests {
         );
     }
 
-    /// The fgro driver declares the same resource kinds as `builder.js`, so gro's
+    /// The gro driver declares the same resource kinds as `builder.js`, so gro's
     /// eval benchmark row stays in step.
     #[test]
     fn builder_fgro_js_kinds_match_builder_js() {

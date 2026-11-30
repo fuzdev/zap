@@ -4,7 +4,7 @@
 //!
 //! An answer that never arrived exits 1, and says so on standard error when standard
 //! error works; an error, or a usage error, keeps its own code. The apply cases are
-//! gated on `ZAP_FGRO` (config eval) and run against a local target managing one
+//! gated on `ZAP_GRO` (config eval) and run against a local target managing one
 //! directory in a temp dir, `ZAP_HOME` / `HOME` in a temp dir.
 
 #![expect(
@@ -19,7 +19,7 @@ mod scratch;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 
-use common::fgro_available;
+use common::gro_available;
 
 /// Which of the binary's streams goes to `/dev/full`.
 #[derive(Clone, Copy)]
@@ -98,8 +98,8 @@ fn an_error_that_could_not_be_written_keeps_its_code() {
 /// it.
 #[test]
 fn a_lost_apply_report_fails_only_a_wetrun_that_changed_nothing() {
-    if !fgro_available() {
-        eprintln!("skipping the lost apply report test: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping the lost apply report test: ZAP_GRO not set");
         return;
     }
     let proj = scratch::tempdir().unwrap();
@@ -135,8 +135,8 @@ fn a_lost_apply_report_fails_only_a_wetrun_that_changed_nothing() {
 /// report was written and thrown away (`>/dev/null`) is no lost report, and binds.
 #[test]
 fn a_preview_whose_report_never_arrived_binds_no_wetrun() {
-    if !fgro_available() {
-        eprintln!("skipping the withdrawn preview test: ZAP_FGRO not set");
+    if !gro_available() {
+        eprintln!("skipping the withdrawn preview test: ZAP_GRO not set");
         return;
     }
     let proj = scratch::tempdir().unwrap();

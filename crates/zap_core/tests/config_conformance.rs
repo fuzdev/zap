@@ -1,5 +1,5 @@
 //! Layer-1 conformance: the TypeScript authoring library's kitchen-sink config
-//! must round-trip through the `fgro` eval and parse against the serde schema.
+//! must round-trip through the `gro` eval and parse against the serde schema.
 //!
 //! This is the Rust half of the harness that keeps the hand-written TypeScript types
 //! (`src/lib/{zap,schema}.ts`) honest against `zap_types::schema` with no codegen
@@ -14,7 +14,7 @@
 //!     against `ResourceType::ALL`, so the honesty check can't pass by omission (a
 //!     kind the fixture never declares is never round-tripped).
 //!
-//! fgro-gated like `config_eval.rs`: it checks nothing where `ZAP_FGRO` is unset, and
+//! gro-gated like `config_eval.rs`: it checks nothing where `ZAP_GRO` is unset, and
 //! `required_programs.rs` fails there.
 
 #![expect(
@@ -28,7 +28,7 @@ mod scratch;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use common::{fgro_available, pinned};
+use common::{gro_available, pinned};
 use zap_core::config::eval_config;
 use zap_types::schema::ResourceType;
 
@@ -44,12 +44,12 @@ fn kitchen_sink_path() -> PathBuf {
 
 /// The kitchen-sink config must eval + parse against the schema (honesty), and the
 /// parsed resources must cover every `ResourceType` variant (coverage). One test so
-/// the two assertions share the single (fgro-spawning) eval.
+/// the two assertions share the single (gro-spawning) eval.
 #[tokio::test]
 async fn kitchen_sink_round_trips_and_covers_every_resource_type() {
-    if !fgro_available() {
+    if !gro_available() {
         eprintln!(
-            "skipping kitchen_sink_round_trips_and_covers_every_resource_type: ZAP_FGRO not set"
+            "skipping kitchen_sink_round_trips_and_covers_every_resource_type: ZAP_GRO not set"
         );
         return;
     }

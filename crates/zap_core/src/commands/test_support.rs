@@ -1,5 +1,5 @@
 //! What the command cores' tests share: a refused target, scratch directories and
-//! configs, and the test `fgro`.
+//! configs, and the test `gro`.
 
 use std::path::Path;
 
@@ -127,14 +127,14 @@ pub(super) fn scratch_tempdir() -> std::io::Result<tempfile::TempDir> {
 
 /// `std::fs::write` of a config the tests evaluate, the file pinned to `0644`: zap
 /// refuses a config file every user can write, which a written file is under
-/// `umask 000`. Its lock is given the test `fgro`'s toolchain pin
-/// ([`test_fgro::pin_lock`]), when there is a test `fgro`.
+/// `umask 000`. Its lock is given the test `gro`'s toolchain pin
+/// ([`test_gro::pin_lock`]), when there is a test `gro`.
 pub(super) fn scratch_write_config(
     path: impl AsRef<Path>,
     contents: impl AsRef<[u8]>,
 ) -> std::io::Result<()> {
     write_scratch_file(&path, contents)?;
-    test_fgro::pin_lock(path.as_ref());
+    test_gro::pin_lock(path.as_ref());
     Ok(())
 }
 
@@ -145,10 +145,10 @@ fn write_scratch_file(path: impl AsRef<Path>, contents: impl AsRef<[u8]>) -> std
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o644))
 }
 
-/// The `fgro` the tests that evaluate a config run: `ZAP_FGRO`, an absolute path to a
+/// The `gro` the tests that evaluate a config run: `ZAP_GRO`, an absolute path to a
 /// build. A test that needs it checks nothing without it; the crate's
 /// `tests/required_programs.rs` is the test that fails there.
-pub(super) mod test_fgro {
+pub(super) mod test_gro {
     use std::path::{Path, PathBuf};
     use std::sync::OnceLock;
 
@@ -157,52 +157,52 @@ pub(super) mod test_fgro {
 
     use crate::lock::{lock_path_for, read_zap_lock, write_zap_lock};
 
-    /// `ZAP_FGRO`, when it names a file by an absolute path.
+    /// `ZAP_GRO`, when it names a file by an absolute path.
     pub fn path() -> Option<&'static Path> {
         static PATH: OnceLock<Option<PathBuf>> = OnceLock::new();
         PATH.get_or_init(|| {
-            std::env::var_os("ZAP_FGRO")
+            std::env::var_os("ZAP_GRO")
                 .map(PathBuf::from)
                 .filter(|path| path.is_absolute() && path.is_file())
         })
         .as_deref()
     }
 
-    /// Whether there is a test `fgro`.
+    /// Whether there is a test `gro`.
     pub fn available() -> bool {
         path().is_some()
     }
 
-    /// The test `fgro`, as a core takes it. `None` without one, which an eval refuses:
+    /// The test `gro`, as a core takes it. `None` without one, which an eval refuses:
     /// pass it only past an [`available`] gate.
-    pub fn fgro() -> Option<&'static Path> {
+    pub fn gro() -> Option<&'static Path> {
         path()
     }
 
-    /// The test `fgro`. Panics without one.
+    /// The test `gro`. Panics without one.
     fn required() -> &'static Path {
-        path().expect("ZAP_FGRO names an fgro build")
+        path().expect("ZAP_GRO names a gro")
     }
 
-    /// The test `fgro`'s blake3, hashed once per test binary.
+    /// The test `gro`'s blake3, hashed once per test binary.
     pub fn pin() -> &'static ContentHash {
         static PIN: OnceLock<ContentHash> = OnceLock::new();
         PIN.get_or_init(|| {
-            ContentHash::new(fuz_eval::fgro_blake3(required(), None).expect("hash the test fgro"))
+            ContentHash::new(fuz_eval::gro_blake3(required(), None).expect("hash the test gro"))
                 .expect("a blake3")
         })
     }
 
-    /// The toolchain pin of the test `fgro`, or `None` without one.
+    /// The toolchain pin of the test `gro`, or `None` without one.
     pub fn toolchain() -> Option<Toolchain> {
         available().then(|| Toolchain {
-            fgro_blake3: pin().clone(),
+            gro_blake3: pin().clone(),
         })
     }
 
-    /// Give `config_path`'s lock the test `fgro`'s toolchain pin, keeping whatever else
+    /// Give `config_path`'s lock the test `gro`'s toolchain pin, keeping whatever else
     /// it holds (a lock that doesn't read is left as it is). Nothing without a test
-    /// `fgro`.
+    /// `gro`.
     pub fn pin_lock(config_path: &Path) {
         if !available() {
             return;
