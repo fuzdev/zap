@@ -1,4 +1,4 @@
-//! Config evaluation — runs `zap.ts` through a pinned `gro eval` (gro's runtime, via
+//! Config evaluation — runs `zap.ts` through a pinned `gro eval` (via
 //! the shared `fuz_eval` crate) and parses the value into the `zap_types` schema.
 //!
 //! The operator-facing builder API, and the tables of ambient inputs a config is

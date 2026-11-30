@@ -297,7 +297,7 @@ understanding and are kept general on purpose.
 
 | Tool | Operator machine needs | Target needs | Server or state backend | State of record | Reaches the target by | Many hosts |
 |---|---|---|---|---|---|---|
-| **Zap** | one binary plus **gro** (Gro's runtime), `ssh` | `sshd`, POSIX shell, `sudo` | none | the live machine, plus `zap.lock` for pins | SSH, or local | one host per config, resources in order |
+| **Zap** | one binary plus **gro**, `ssh` | `sshd`, POSIX shell, `sudo` | none | the live machine, plus `zap.lock` for pins | SSH, or local | one host per config, resources in order |
 | Ansible | Python | SSH plus **Python** (except `raw`) | none (AWX optional) | the machine | SSH; `ansible-pull` | yes, inventory, parallel forks |
 | pyinfra | Python | SSH plus shell | none | the machine | SSH, local, Docker | yes, parallel |
 | Terraform / OpenTofu | one binary plus providers | n/a (APIs) | local state file by default; remote backend with locking for teams | the state file | provider APIs | n/a: resources, not hosts |

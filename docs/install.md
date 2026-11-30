@@ -1,6 +1,6 @@
 # Install
 
-Zap is built from source, and so is `gro`, Gro's runtime, which evaluates your
+Zap is built from source, and so is `gro`, which evaluates your
 TypeScript config. Zap never runs a config without it.
 
 ## What you need on your machine
@@ -9,7 +9,7 @@ TypeScript config. Zap never runs a config without it.
 |---|---|---|
 | **Rust** via rustup (it installs the toolchain pinned in `rust-toolchain.toml`) | to build the `zap` binary | `cargo --version` |
 | **C toolchain** (`cc`; on Debian, `build-essential`) | Rust links with it | `cc --version` |
-| **gro**, Gro's runtime | every command that reads a config evaluates `zap.ts` with `gro eval`, in its kernel sandbox | `$ZAP_GRO --version` |
+| **gro** | every command that reads a config evaluates `zap.ts` with `gro eval`, in its kernel sandbox | `$ZAP_GRO --version` |
 | **Linux** with Landlock ABI 6 or later (6.12) | the sandbox `gro` evaluates in | `uname -r` |
 | **ssh** | remote targets | `ssh -V` |
 | scp | a `remote` archive or a `build` source on a remote target | |

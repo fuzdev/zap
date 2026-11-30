@@ -14,7 +14,7 @@ read and every write.
 ## The toolchain pin
 
 Every command but `zap lock` evaluates the config only with the gro
-(Gro's runtime) whose blake3 the lock's `toolchain` records:
+whose blake3 the lock's `toolchain` records:
 
 ```json
 {

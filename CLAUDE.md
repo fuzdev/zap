@@ -17,7 +17,7 @@ A config declares what should be true of a machine. Zap reads the machine live, 
 the difference, shows it with a hash, and changes nothing until `--wetrun`, which
 executes only the reviewed plan and then reads the machine again. `zap deploy` ships
 an application to the host as a versioned release. The config is TypeScript,
-evaluated by a pinned `gro eval` (Gro's runtime, in its kernel sandbox) to inert JSON. Scope and non-goals:
+evaluated by a pinned `gro eval` (in its kernel sandbox) to inert JSON. Scope and non-goals:
 `docs/introduction.md`; positioning: `docs/comparison.md`.
 
 ## This repo holds two things

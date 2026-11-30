@@ -18,7 +18,7 @@ configs you didn't write; see [the config is first-party](#the-config-is-first-p
 
 What this means for writing a config is in
 [configs.md](./configs.md#the-sandbox). The walls themselves: `zap.ts` runs in
-`gro eval`, Gro's runtime, a separate program Zap runs once per evaluation. Its
+`gro eval`, a separate program Zap runs once per evaluation. Its
 walls are its own, set up before any of the config's code, or V8 itself, runs:
 
 - **a kernel box**: Landlock admits reads only under the config's project and

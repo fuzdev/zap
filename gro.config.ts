@@ -4,7 +4,7 @@ import type { ExportValue } from '@fuzdev/fuz_util/package_json.ts';
 /**
  * Point `gro` at the TypeScript source rather than the built `dist/`.
  *
- * zap evaluates every config with `gro eval`, Gro's runtime, which strips `.ts`
+ * zap evaluates every config with `gro eval`, which strips `.ts`
  * itself, so a `gro` condition on the module exports makes a config's recipe
  * imports read `src/lib/` — the package ships those files (see `files`). Without
  * it, a config path-dep'd on a local checkout evaluates whatever `dist/` was last
