@@ -18,7 +18,6 @@
 //! with each registered secret masked out of it.
 
 use std::collections::BTreeMap;
-use std::convert::Infallible;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -149,9 +148,9 @@ impl PassLabel for RunCommand {
 
 /// No pass: the label of a record kind that can't occur (a record written only by
 /// previews has no pass that previewed nothing).
-impl PassLabel for Infallible {
+impl PassLabel for ! {
     fn label(self) -> &'static str {
-        match self {}
+        self
     }
 }
 
@@ -160,7 +159,7 @@ impl PassLabel for Infallible {
 /// `P` names the pass that wrote a preview, `N` a recorded pass that previewed nothing.
 /// `apply` binds to the last-run report, which any detection pass writes, so both are a
 /// [`RunCommand`]; a command whose record only previews write has no `N` at all
-/// ([`Infallible`]), and its [`NoPreview`](Self::NoPreview) is always "nothing recorded".
+/// ([`!`]), and its [`NoPreview`](Self::NoPreview) is always "nothing recorded".
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PlanUnreviewed<P = RunCommand, N = RunCommand> {
     /// `--expect-plan` named a hash the fresh plan doesn't have.

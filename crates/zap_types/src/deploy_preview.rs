@@ -12,8 +12,6 @@
 //!
 //! It holds the plan's hash, never the plan: nothing a config resolves to is persisted.
 
-use std::convert::Infallible;
-
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -95,7 +93,7 @@ impl DeployPreview {
 ///
 /// Only previews write a [`DeployPreview`], so there is no recorded pass that previewed
 /// nothing: a [`NoPreview`](PlanUnreviewed::NoPreview) always means nothing is recorded.
-pub type DeployUnreviewed = PlanUnreviewed<DeployPreviewPass, Infallible>;
+pub type DeployUnreviewed = PlanUnreviewed<DeployPreviewPass, !>;
 
 /// Whether a deploy wetrun's `fresh` plan is the reviewed one — the review it requires
 /// before the drift preflight and any step.

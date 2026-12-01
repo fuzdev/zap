@@ -650,8 +650,8 @@ impl TemplateContent {
     /// with, so it stays machine-independent (no operator/target home baked in).
     #[must_use]
     pub fn render(&self, resolve: impl Fn(&str) -> String) -> String {
-        self.render_values(|_, var| Ok::<_, std::convert::Infallible>(var.render(&resolve)))
-            .unwrap_or_else(|never| match never {})
+        let Ok(rendered) = self.render_values(|_, var| Ok::<_, !>(var.render(&resolve)));
+        rendered
     }
 
     /// [`render`](Self::render) with a `resolve` that may refuse a value, and each
