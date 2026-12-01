@@ -1,5 +1,5 @@
 [workspace]
-resolver = "2"
+resolver = "3"
 members = ["crates/zap", "crates/zap_core", "crates/zap_types", "crates/xtask"]
 
 [workspace.package]
