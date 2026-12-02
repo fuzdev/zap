@@ -98,7 +98,7 @@ test('renders a full unit byte-for-byte, comment included', () => {
 		exec_start: '/home/fuz_forge/app/current/dist_artifacts/fuzfd start',
 		user: 'fuz_forge',
 		working_directory: '/home/fuz_forge/app/current',
-		read_write_paths: ['/home/fuz_forge/app', '/home/fuz_forge/.fuz_forge'],
+		read_write_paths: ['/home/fuz_forge/.fuz_forge'],
 		env_file: '/home/fuz_forge/app/shared/.env.production',
 		after: ['network.target', 'postgresql.service'],
 		wants: ['postgresql.service'],
@@ -130,7 +130,8 @@ StandardError=journal
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=read-only
-ReadWritePaths=/home/fuz_forge/app /home/fuz_forge/.fuz_forge
+ReadWritePaths=/home/fuz_forge/.fuz_forge
+InaccessiblePaths=-/run/user
 UMask=0077
 CapabilityBoundingSet=
 PrivateTmp=true
@@ -140,6 +141,7 @@ PrivateTmp=true
 # subprocess.) AF_UNIX+AF_INET[6] cover the TCP listener, the Postgres socket,
 # and the hooks' loopback callbacks.
 PrivateDevices=true
+PrivateUsers=true
 ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectKernelLogs=true
@@ -338,4 +340,78 @@ test('refuses a value ending in a line continuation', () => {
 		() => hardened_systemd_unit({ ...BASE, exec_start: '/usr/bin/svc \\' }),
 		/exec_start must be one line, not ending in/
 	);
+});
+
+const MINIMAL: HardenedSystemdUnitOptions = {
+	description: 'svc',
+	exec_start: '/usr/bin/svc',
+	user: 'svc_user',
+	working_directory: '/srv/svc',
+	read_write_paths: ['/srv/svc']
+};
+
+test('private_users: on by default, off when the service holds capabilities', () => {
+	assert.ok(hardened_systemd_unit(MINIMAL).includes('\nPrivateUsers=true\n'));
+	assert.ok(!hardened_systemd_unit({ ...MINIMAL, private_users: false }).includes('PrivateUsers'));
+	const capabilities = ['CAP_NET_BIND_SERVICE'];
+	assert.ok(!hardened_systemd_unit({ ...MINIMAL, capabilities }).includes('PrivateUsers'));
+	assert.throws(
+		() => hardened_systemd_unit({ ...MINIMAL, capabilities, private_users: true }),
+		/private_users with capabilities/
+	);
+	assert.ok(
+		!hardened_systemd_unit({ ...MINIMAL, capabilities, private_users: false }).includes(
+			'PrivateUsers'
+		)
+	);
+});
+
+test('inaccessible_paths: /run/user by default, replaceable, refused malformed', () => {
+	assert.ok(hardened_systemd_unit(MINIMAL).includes('\nInaccessiblePaths=-/run/user\n'));
+	assert.ok(
+		hardened_systemd_unit({ ...MINIMAL, inaccessible_paths: ['-/run/user', '/root'] }).includes(
+			'\nInaccessiblePaths=-/run/user /root\n'
+		)
+	);
+	assert.ok(
+		!hardened_systemd_unit({ ...MINIMAL, inaccessible_paths: [] }).includes('InaccessiblePaths')
+	);
+	for (const path of ['run/user', '', '-', '/a b', '/a\nUser=root', '/a\\', '+/a']) {
+		assert.throws(
+			() => hardened_systemd_unit({ ...MINIMAL, inaccessible_paths: [path] }),
+			/inaccessible_paths entry/,
+			undefined,
+			JSON.stringify(path)
+		);
+	}
+});
+
+test('memory_max: no line by default, sizes and percentages, refused malformed', () => {
+	assert.ok(!hardened_systemd_unit(MINIMAL).includes('Memory'));
+	for (const memory_max of ['1536M', '2G', '1073741824', '75%', '100%']) {
+		assert.ok(
+			hardened_systemd_unit({ ...MINIMAL, memory_max }).includes(
+				`\nMemoryMax=${memory_max}\nMemorySwapMax=0\n`
+			),
+			memory_max
+		);
+	}
+	for (const memory_max of [
+		'',
+		'0',
+		'0%',
+		'101%',
+		'1.5G',
+		'2GB',
+		'infinity',
+		'1G\nUser=root',
+		'-1'
+	]) {
+		assert.throws(
+			() => hardened_systemd_unit({ ...MINIMAL, memory_max }),
+			/memory_max/,
+			undefined,
+			JSON.stringify(memory_max)
+		);
+	}
 });

@@ -124,7 +124,7 @@ server {
 
     server_tokens off;
 
-    # Rate limiting is scoped to the proxied /api and /ready locations, NOT
+    # Rate limiting is scoped to the proxied /api, /health, and /ready locations, NOT
     # applied server-wide. A global limit_req here also throttles the static
     # /_app/* chunks, and the SPA cold-loads dozens of them in one parallel
     # burst — exceeding the burst and rejecting assets, which breaks
@@ -183,6 +183,11 @@ server {
     }
 
     location /health {
+        # A probe carries no body. Pages probe it beside their /api calls, which
+        # share the per-address bucket, so it takes /api's burst.
+        limit_req zone=global burst=50 nodelay;
+        client_max_body_size 1k;
+
         proxy_pass http://127.0.0.1:{{port}};
         proxy_http_version 1.1;
         proxy_set_header Host $host;
@@ -198,6 +203,7 @@ server {
     # 404ing at nginx.
     location = /ready {
         limit_req zone=global burst=5 nodelay;
+        client_max_body_size 1k;
         proxy_pass http://127.0.0.1:{{port}};
         proxy_http_version 1.1;
         proxy_set_header Host $host;
@@ -304,7 +310,8 @@ test('ssl defaults to the snippet include', () => {
 test('omitting client_max_body_size omits the directive', () => {
 	const site = build_site({ root: '/srv/build', csp: CSP });
 
-	assert.ok(!site.includes('client_max_body_size'), 'no client_max_body_size line');
+	// the probes carry a cap of their own; the server has none
+	assert.ok(!site.includes('\n    client_max_body_size'), 'no client_max_body_size line');
 	// The rate-limit paragraph still flows straight into `root` — the omitted
 	// block leaves no stray blank line behind it.
 	assert.ok(

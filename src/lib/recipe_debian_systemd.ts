@@ -11,13 +11,14 @@
  * that server configs otherwise copy by hand —
  * `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome=read-only`, the
  * kernel/namespace/realtime restrictions, an empty capability bounding set, the
- * `@system-service` syscall filter, `UMask=0077`, and
+ * `@system-service` syscall filter, `UMask=0077`, a user namespace of its own
+ * (`PrivateUsers`), no view of `/run/user`, and
  * `SystemCallArchitectures=native` — as one reusable string builder so every
  * service converges on the same baseline.
  *
  * ## Loosening the baseline
  *
- * Three defaults are tight enough that a service may need one opened, each
+ * Four defaults are tight enough that a service may need one opened, each
  * through its own option, so the loosening is written where it is reviewed:
  *
  * - `capabilities` — the bounding set is empty unless the service names the
@@ -29,6 +30,11 @@
  * - `umask` — `0077`, so what the service creates is its own. A service whose
  *   files another account reads (an nginx `X-Accel-Redirect` or `alias` over a
  *   store the service writes) passes the mode that account needs, e.g. `'0022'`.
+ * - `private_users` — the service runs in its own user namespace, where only root,
+ *   its own account, and `nobody` exist. Code that takes over the service can't read a
+ *   same-account process outside it through `/proc/<pid>/root` (it can still signal
+ *   one). `false` is for a service that needs capabilities on the host,
+ *   which it has none of there, or that checks other accounts' ids.
  *
  * The unit refuses `root` as its `user` or `group`, and either given as a number: the
  * hardening block assumes an unprivileged account, and root would make most of it moot.
@@ -131,6 +137,32 @@ export interface HardenedSystemdUnitOptions {
 	 */
 	system_call_filter?: Array<string> | false;
 	/**
+	 * `PrivateUsers=` — a user namespace for the service, holding root, its own account,
+	 * and `nobody`. Defaults to `true`, or `false` when `capabilities` is non-empty, since
+	 * a capability held there doesn't reach the host. `true` beside a non-empty
+	 * `capabilities` is refused. A Unix socket's peer credentials map back to the
+	 * service account for a reader outside the namespace, so PostgreSQL's peer
+	 * authentication should see it unchanged; check a new host's database login after
+	 * the first apply.
+	 */
+	private_users?: boolean;
+	/**
+	 * `InaccessiblePaths=` — absolute paths the service can't see, each optionally
+	 * prefixed with `-` to skip one that doesn't exist. Defaults to `['-/run/user']`,
+	 * where the per-account D-Bus and systemd sockets are. An empty list writes no line.
+	 */
+	inaccessible_paths?: Array<string>;
+	/**
+	 * `MemoryMax=` — the memory the service may use: bytes, a number with a `K`, `M`, `G`,
+	 * or `T` suffix, or a percentage of the host's memory. Written with
+	 * `MemorySwapMax=0`, so the cap is not stretched into swap: past it the kernel
+	 * kills a process, the whole unit stops (systemd's default `OOMPolicy`, a child such
+	 * as a git subprocess included), and `restart` applies. Omitted writes neither line,
+	 * and the service is unbounded. Size it above the service's peak, with the rest of
+	 * the host in mind.
+	 */
+	memory_max?: string;
+	/**
 	 * `UMask=` — four octal digits. Defaults to `'0077'`; pass `'0022'` (or `'0027'` for
 	 * a group) when another account reads what the service writes.
 	 */
@@ -177,6 +209,9 @@ export function hardened_systemd_unit(options: HardenedSystemdUnitOptions): stri
 		capabilities = [],
 		system_call_filter = ['@system-service'],
 		umask = '0077',
+		private_users = capabilities.length === 0,
+		inaccessible_paths = ['-/run/user'],
+		memory_max,
 		hardening_comment
 	} = options;
 
@@ -236,6 +271,27 @@ export function hardened_systemd_unit(options: HardenedSystemdUnitOptions): stri
 		}
 	}
 
+	if (private_users && capabilities.length > 0) {
+		throw new Error(
+			'hardened_systemd_unit: private_users with capabilities: a capability held in a user namespace does not reach the host, so the service would not have it; drop one'
+		);
+	}
+	if (
+		memory_max !== undefined &&
+		!/^(?:[1-9][0-9]*[KMGT]?|(?:[1-9][0-9]?|100)%)$/.test(memory_max)
+	) {
+		throw new Error(
+			`hardened_systemd_unit: memory_max ${JSON.stringify(memory_max)} must be a positive number with an optional K, M, G, or T suffix, or a percentage up to 100%, such as '1536M' or '75%'`
+		);
+	}
+	for (const path of inaccessible_paths) {
+		if (!/^-?\/[^\s]+$/.test(path) || path.endsWith('\\')) {
+			throw new Error(
+				`hardened_systemd_unit: inaccessible_paths entry ${JSON.stringify(path)} must be an absolute path with no whitespace, optionally prefixed with \`-\`, and not end in \`\\\``
+			);
+		}
+	}
+
 	const wants_line = wants.length === 0 ? '' : `Wants=${wants.join(' ')}\n`;
 
 	// A line break in a value would add directives to the unit; a space in a path
@@ -286,6 +342,11 @@ export function hardened_systemd_unit(options: HardenedSystemdUnitOptions): stri
 			? ''
 			: `SystemCallFilter=${filter.join(' ')}\nSystemCallErrorNumber=EPERM\n`;
 
+	const inaccessible_line =
+		inaccessible_paths.length === 0 ? '' : `InaccessiblePaths=${inaccessible_paths.join(' ')}\n`;
+	const private_users_line = private_users ? 'PrivateUsers=true\n' : '';
+	const memory_line = memory_max === undefined ? '' : `MemoryMax=${memory_max}\nMemorySwapMax=0\n`;
+
 	return `[Unit]
 Description=${description}
 After=${after.join(' ')}
@@ -300,17 +361,17 @@ Restart=${restart}
 RestartSec=${restart_sec}
 StandardOutput=journal
 StandardError=journal
-
+${memory_line}
 # Security hardening
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=read-only
 ReadWritePaths=${read_write_paths.join(' ')}
-UMask=${umask}
+${inaccessible_line}UMask=${umask}
 CapabilityBoundingSet=${capabilities.join(' ')}
 ${ambient_line}PrivateTmp=true
 ${hardening_comment_block}PrivateDevices=true
-ProtectKernelTunables=true
+${private_users_line}ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectKernelLogs=true
 ProtectControlGroups=true

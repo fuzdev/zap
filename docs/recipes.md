@@ -74,7 +74,7 @@ carry the family in the artifact's own name (`hardened_systemd_unit`,
 | Module | Exports | What it gives you |
 |---|---|---|
 | `recipe_debian_nginx.ts` | `debian_nginx_spa_site`, `debian_nginx_catch_all` | the SPA site's `template` content, for a file in `sites-available/` and link into `sites-enabled/`, and the catch-all: a `script` removing `sites-enabled/default` and a `file` at `conf.d/00-catch-all.conf`, ordered after it. A site meant to answer any host name declares only the `script` |
-| `recipe_debian_systemd.ts` | `hardened_systemd_unit` | a unit with `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`, private tmp and devices, restricted address families, an explicit `ReadWritePaths` list, no capabilities, the `@system-service` syscall filter, and `UMask=0077` (each of the last three loosened by its own option); refuses `root` as its user or group and an `ExecStart` prefix that escapes `User=` or the sandbox |
+| `recipe_debian_systemd.ts` | `hardened_systemd_unit` | a unit with `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`, private tmp and devices, restricted address families, an explicit `ReadWritePaths` list, no capabilities, the `@system-service` syscall filter, `UMask=0077`, a private user namespace, no `/run/user`, and an optional `MemoryMax` (everything from the capabilities on has its own option); refuses `root` as its user or group and an `ExecStart` prefix that escapes `User=` or the sandbox |
 | `recipe_debian_certbot.ts` | `debian_certbot_standalone_issue`, `debian_certbot_reload_nginx_hook` | the first-issue bootstrap `script`, stopping nginx with `systemctl`, and the deploy hook that reloads nginx after a renewal (`certbot.timer` renews, but reloads nothing) |
 | `recipe_debian_ssh.ts` | `debian_ssh_service` | the sshd `service` on systemd's `ssh` unit, which Ubuntu's `ssh.socket` also starts; not for a Debian host with a hand-enabled `Accept=yes` socket |
 | `recipe_debian_postgres.ts` | `postgres_apt_repo` | the PGDG `apt_repo` payload |
@@ -103,8 +103,8 @@ The site recipes (`debian_nginx_spa_site`, `alpine_nginx_spa_site`, over
   `/health`, and `/ready`, the readiness check a `zap deploy` health gate polls.
 
 nginx terminates TLS, redirects HTTP to HTTPS (serving the ACME challenge
-plain), sets the security headers and the CSP, rate-limits `/api` and `/ready`
-per client address, forwards the `Authorization` header, and sends the
+plain), sets the security headers and the CSP, rate-limits `/api`, `/health`, and
+`/ready` per client address, forwards the `Authorization` header, and sends the
 client's address in `X-Forwarded-For`. The rest is the backend's:
 authentication, tighter per-route limits (on a login, say), refusing a
 credential where it shouldn't be used, and trusting `X-Forwarded-For` only from

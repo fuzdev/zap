@@ -12,7 +12,7 @@
  * - a backend on a loopback port answering `/api` (HTTP and WebSocket), `/health`,
  *   and `/ready`, the readiness check a `zap deploy` health gate polls.
  *
- * nginx rate-limits `/api` and `/ready` per client address, sets the security headers
+ * nginx rate-limits `/api`, `/health`, and `/ready` per client address, sets the security headers
  * and CSP, and forwards the client's address in `X-Forwarded-For`. Everything else is
  * the backend's: authentication, per-route limits (a login, say), refusing a credential
  * where it shouldn't be used, and taking the client address from `X-Forwarded-For`
@@ -736,7 +736,7 @@ function ssl_params_lines(
  * `/_app` and `location /` blocks, which set headers of their own and so inherit
  * none; the proxied locations inherit it), a rate-limited `/api` reverse
  * proxy (with WebSocket upgrade headers + `Authorization` forward + timeouts),
- * `/health`, the `/ready` readiness check (what a `zap deploy` health gate polls),
+ * a rate-limited `/health`, the `/ready` readiness check (what a `zap deploy` health gate polls),
  * the immutable `/_app` static block, any `extra_locations`, an
  * optional `error_page 404`, and the SPA catch-all `location /` (no-cache +
  * the `try_files` fallback) — plus the
@@ -897,7 +897,7 @@ ${ssl_include}
 
     server_tokens off;
 
-    # Rate limiting is scoped to the proxied /api and /ready locations, NOT
+    # Rate limiting is scoped to the proxied /api, /health, and /ready locations, NOT
     # applied server-wide. A global limit_req here also throttles the static
     # /_app/* chunks, and the SPA cold-loads dozens of them in one parallel
     # burst — exceeding the burst and rejecting assets, which breaks
@@ -949,6 +949,11 @@ ${security_headers('    ', hsts, csp)}
     }
 
     location /health {
+        # A probe carries no body. Pages probe it beside their /api calls, which
+        # share the per-address bucket, so it takes /api's burst.
+        limit_req zone=${RATE_LIMIT_ZONE} burst=${api_burst} nodelay;
+        client_max_body_size 1k;
+
         proxy_pass http://127.0.0.1:{{port}};
         proxy_http_version 1.1;
         proxy_set_header Host $host;
@@ -964,6 +969,7 @@ ${security_headers('    ', hsts, csp)}
     # 404ing at nginx.
     location = /ready {
         limit_req zone=${RATE_LIMIT_ZONE} burst=5 nodelay;
+        client_max_body_size 1k;
         proxy_pass http://127.0.0.1:{{port}};
         proxy_http_version 1.1;
         proxy_set_header Host $host;
