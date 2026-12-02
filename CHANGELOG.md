@@ -1,5 +1,23 @@
 # @fuzdev/zap
 
+## 0.3.0
+
+### Minor Changes
+
+- feat: add `postgres_backup_script` (`recipe_backup.ts`), a database dump and an archive of named directories kept per kind, and `hardened_systemd_timer`, a sandboxed scheduled job ([fa846db](https://github.com/fuzdev/zap/commit/fa846db))
+- break: replace `rate_limit_zone` with `limit_zones`, and cap connections in the nginx site ([fa846db](https://github.com/fuzdev/zap/commit/fa846db))
+  
+  - `limit_zones` (same options, plus `conn_size`) writes the limits file: the per-address key `LIMIT_KEY` (an IPv6 address by its `/64`, which `limit_req` now keys on too) and the rate and connection zones. On a running host write it at a new path (`limits.conf`) beside the old `rate_limit_zone` file, and remove the old file in a `script` after the site file: each write is checked alone with `nginx -t`, and the new file at the old path fails it (the old site still names `global`), as the new site does before the new file exists
+  - the rate zone is renamed `rate_address` (`RATE_LIMIT_ZONE`): nginx refuses a reload that gives a running zone a new key, keeping the old config with `nginx -t` passing, so the new key takes a new name; reference it through `RATE_LIMIT_ZONE`, not by name
+  - the site caps the connections `/api`, `/health`, and `/ready` hold, 200 per address and 512 in total (`conn_per_address`, `conn_total`), answering 429; `limit_conn_directives` gives the lines for a proxied `extra_locations` block
+  - `debian_nginx_conf` / `alpine_nginx_conf` write `nginx.conf` with 4096 worker connections, an 8192 open-file limit, client timeouts (header 10 s, body and send 20 s, keepalive 30 s) and TLS 1.2 and up at the http level; write it at `NGINX_CONF_PATH`, since the stock worker count is below what the caps hold
+  - `hardened_systemd_unit` takes `limit_nofile` (`LimitNOFILE=`)
+- break: rename `hardened_openrc_service`'s `ulimit_nofile` to `limit_nofile`, and add `memory_max` ([d073e93](https://github.com/fuzdev/zap/commit/d073e93))
+  
+  - `limit_nofile` still writes `rc_ulimit='-n N'`, and now refuses anything but a whole number of at least 1, as `hardened_systemd_unit`'s does; rename the option in a config
+  - `memory_max` caps the service's cgroup (`rc_cgroup_settings` with `memory.max` and `memory.swap.max 0`), and `start_pre` refuses to start unless both caps landed in the service's cgroup; it needs a cgroup v2 host with swap accounting (`rc_cgroup_mode="unified"`, the `cgroups` service in `sysinit`)
+  - `memory_max` in both `hardened_openrc_service` and `hardened_systemd_unit` refuses a byte size below 1M, which would OOM the service at start
+
 ## 0.2.0
 
 ### Minor Changes
