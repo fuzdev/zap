@@ -117,7 +117,7 @@
  * @module
  */
 
-import { ACCOUNT_NAME, single_quote } from './shell.ts';
+import { ACCOUNT_NAME, MEMORY_MAX_FLOOR, memory_bytes, single_quote } from './shell.ts';
 
 /** One word OpenRC's start line can `eval` as itself: no blank, quote, or shell syntax. */
 const OPENRC_WORD = /^[A-Za-z0-9_./:@%+,=^!-]+$/;
@@ -392,8 +392,38 @@ export interface HardenedOpenrcServiceOptions {
 	 * it writes, such as nginx serving a store through `X-Accel-Redirect`.
 	 */
 	umask?: string;
-	/** `rc_ulimit="-n <n>"` open-file cap. Omitted when unset. */
-	ulimit_nofile?: number;
+	/**
+	 * `rc_ulimit='-n <n>'` — the service's open-file limit, soft and hard alike. Omitted
+	 * writes no line, and the service keeps the limit OpenRC starts it with, commonly a
+	 * soft 1024, which a runtime that doesn't raise its own (Rust's standard library,
+	 * tokio) keeps, so past 1024 sockets and files an `accept` fails. Size it above what
+	 * the proxy in front may hold open to the service, plus its database pool and files.
+	 */
+	limit_nofile?: number;
+	/**
+	 * The memory the service's cgroup may use, so a leak or a runaway request stops at
+	 * the cap instead of pushing the host into swap and its other services out: bytes, or
+	 * a number with a `K`, `M`, `G`, or `T` suffix, at least 1M, such as `'1536M'`.
+	 * Written as `rc_cgroup_settings` with `memory.swap.max 0`, so the cap is not
+	 * stretched into swap. A percentage is refused: systemd computes `MemoryMax=75%`
+	 * itself, but the kernel's `memory.max` takes no percentage. Omitted writes neither,
+	 * and the service is unbounded. Size it above the service's peak, with the rest of
+	 * the host in mind.
+	 *
+	 * Unlike systemd's unit-wide stop, an OOM at the cap kills the largest process in the
+	 * cgroup, so a child (a git subprocess) can die while the daemon lives on, and if the
+	 * daemon dies, `supervise-daemon`, which shares the cgroup, respawns it.
+	 * `memory.oom.group` is left unset: it would kill `supervise-daemon` with the daemon,
+	 * leaving nothing to respawn it.
+	 *
+	 * `openrc-run` applies `rc_cgroup_settings` only on a cgroup v2 host (`rc_cgroup_mode`
+	 * `unified`, the default, with the `cgroups` service in the `sysinit` runlevel), and
+	 * silently skips a setting whose file is missing (`memory.swap.max` on a kernel that
+	 * doesn't account swap), which would leave the service unbounded or free to swap. So
+	 * `start_pre()`, which runs inside the service's cgroup after the settings are
+	 * written, refuses to start unless both caps are in place.
+	 */
+	memory_max?: string;
 	/** `respawn_delay` seconds between `supervise-daemon` restarts. Defaults to `5`. */
 	respawn_delay?: number;
 	/** `depend()` `need` entries. Defaults to `['net']`. */
@@ -467,9 +497,9 @@ export interface HardenedOpenrcIsolation {
  * Produces an `openrc-run` script supervised by `supervise-daemon`, with the
  * Tier-A privilege hardening (drop to `command_user`, the capability bounding set
  * kept to what `capabilities` names, `no_new_privs`, `umask`, `rc_ulimit`, the
- * service user's check of `env_file`, and the log-directory guard) and
- * respawn-on-failure. Given a
- * service's inputs it reproduces that service's init script deterministically.
+ * `rc_cgroup_settings` memory cap, the service user's check of `env_file`, and the
+ * log-directory guard) and respawn-on-failure. Given a service's inputs it
+ * reproduces that service's init script deterministically.
  *
  * @returns the complete init-script text, terminated by a trailing newline.
  */
@@ -485,7 +515,8 @@ export function hardened_openrc_service(options: HardenedOpenrcServiceOptions): 
 		env_file,
 		capabilities = '^',
 		umask = '0077',
-		ulimit_nofile,
+		limit_nofile,
+		memory_max,
 		respawn_delay = 5,
 		needs = ['net'],
 		uses = [],
@@ -569,6 +600,16 @@ export function hardened_openrc_service(options: HardenedOpenrcServiceOptions): 
 	openrc_word('capabilities', capabilities);
 	openrc_word('log_file', log_file);
 	openrc_word('respawn_delay', String(respawn_delay));
+	if (limit_nofile !== undefined && (!Number.isSafeInteger(limit_nofile) || limit_nofile < 1)) {
+		throw new Error(
+			`hardened_openrc_service: limit_nofile ${limit_nofile} must be a whole number of at least 1`
+		);
+	}
+	if (memory_max !== undefined && !(memory_bytes(memory_max) >= MEMORY_MAX_FLOOR)) {
+		throw new Error(
+			`hardened_openrc_service: memory_max ${JSON.stringify(memory_max)} must be a number of at least 1M with an optional K, M, G, or T suffix, such as '1536M'; the kernel's memory.max takes no percentage`
+		);
+	}
 
 	// An executable inside the service-owned log directory could be replaced by the
 	// service user, so the next start runs its bytes.
@@ -639,7 +680,28 @@ export function hardened_openrc_service(options: HardenedOpenrcServiceOptions): 
 	const directory_line =
 		working_directory === undefined ? '' : `directory=${single_quote(working_directory)}\n`;
 	const ulimit_line =
-		ulimit_nofile === undefined ? '' : `rc_ulimit=${single_quote(`-n ${ulimit_nofile}`)}\n`;
+		limit_nofile === undefined ? '' : `rc_ulimit=${single_quote(`-n ${limit_nofile}`)}\n`;
+	// One `<file> <value>` per line, which `openrc-run` reads line by line and writes
+	// into the service's cgroup.
+	const cgroup_line =
+		memory_max === undefined
+			? ''
+			: `rc_cgroup_settings=${single_quote(`\nmemory.max ${memory_max}\nmemory.swap.max 0\n`)}\n`;
+
+	// `openrc-run` applies its cgroup setup (`_setup_cgroup`) before it runs the
+	// `start` command, so `start_pre` already runs in the service's cgroup, with
+	// `rc_cgroup_path` naming it and `rc_cgroup_settings` written. It writes only to
+	// files that exist and skips the whole setup on a host it can't use, so the check
+	// reads the caps back: `memory.max` still `max` or `memory.swap.max` anything but
+	// `0` means a setting didn't land.
+	const memory_check =
+		memory_max === undefined
+			? ''
+			: `\tif [ -z "\${rc_cgroup_path}" ] || [ "$(cat "\${rc_cgroup_path}/memory.max" 2>/dev/null || echo max)" = max ] || [ "$(cat "\${rc_cgroup_path}/memory.swap.max" 2>/dev/null)" != 0 ]; then
+\t\teerror ${single_quote(`memory_max is set, but the service's cgroup lacks memory.max or memory.swap.max 0; it needs cgroup v2 with the memory controller and swap accounting (rc_cgroup_mode="unified", the cgroups service in the sysinit runlevel)`)}
+\t\treturn 1
+\tfi
+`;
 
 	// The env file's reader, assigned at the top and run by `start_pre` (as the service
 	// user, assigning nothing) and by the daemon's process (`export`); see the module doc.
@@ -713,11 +775,11 @@ respawn_delay=${single_quote(String(respawn_delay))}
 no_new_privs='yes'
 capabilities=${single_quote(with_bounding_drops(capabilities))}
 umask=${single_quote(umask)}
-${ulimit_line}output_log=${single_quote(log_file)}
+${ulimit_line}${cgroup_line}output_log=${single_quote(log_file)}
 error_log=${single_quote(log_file)}
 ${env_block}${depend_block}
 start_pre() {
-${env_check}${log_dir_guard}	checkpath --directory --owner ${single_quote(`${user}:${group}`)} --mode 0755 ${log_dir_q}
+${memory_check}${env_check}${log_dir_guard}	checkpath --directory --owner ${single_quote(`${user}:${group}`)} --mode 0755 ${log_dir_q}
 }
 `;
 }

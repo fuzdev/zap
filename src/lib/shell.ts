@@ -68,3 +68,21 @@ export const sudo_as_user = (recipe: string, user: string): string => {
 	}
 	return `sudo -u ${single_quote(user)} `;
 };
+
+/**
+ * The smallest byte-sized `memory_max` the service recipes accept: a cap below it is too
+ * small for a process to start under, so the service would OOM at once.
+ */
+export const MEMORY_MAX_FLOOR = 1024 ** 2;
+
+/**
+ * `size` in bytes, read as the kernel's `memory.max` and systemd's `MemoryMax=` read a
+ * size: a power-of-1024 `K`, `M`, `G`, or `T` suffix.
+ *
+ * @returns the byte count, or `NaN` unless `size` is a whole number with an optional suffix
+ */
+export const memory_bytes = (size: string): number => {
+	const match = /^([1-9][0-9]*)([KMGT]?)$/.exec(size);
+	if (match === null) return Number.NaN;
+	return Number(match[1]) * 1024 ** ' KMGT'.indexOf(match[2] || ' ');
+};

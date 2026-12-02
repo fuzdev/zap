@@ -24,7 +24,7 @@ test('renders a supervise-daemon script with the Tier-A hardening directives', (
 		command_args: 'start',
 		user: 'fuz_forge',
 		working_directory: '/home/fuz_forge/app/current',
-		ulimit_nofile: 65535
+		limit_nofile: 65535
 	});
 
 	assert.ok(script.startsWith('#!/sbin/openrc-run\n'), 'openrc-run shebang');
@@ -40,7 +40,7 @@ test('renders a supervise-daemon script with the Tier-A hardening directives', (
 			script.includes(",!62,!63'\n"),
 		'no ambient capability, and every one dropped from the bounding set, by number past the named ones'
 	);
-	assert.ok(script.includes("rc_ulimit='-n 65535'"), 'ulimit');
+	assert.ok(script.includes("rc_ulimit='-n 65535'"), 'limit_nofile');
 	assert.ok(
 		script.includes("command='/home/fuz_forge/app/current/dist_artifacts/fuzfd'") &&
 			script.includes("command_args='start'"),
@@ -142,6 +142,8 @@ test('omits optional lines when their inputs are unset', () => {
 	assert.ok(!script.includes('command_args='), 'no command_args line');
 	assert.ok(!script.includes('directory='), 'no directory line');
 	assert.ok(!script.includes('rc_ulimit='), 'no ulimit line');
+	assert.ok(!script.includes('rc_cgroup_settings='), 'no cgroup settings');
+	assert.ok(!script.includes('rc_cgroup_path'), 'no memory cap check');
 	assert.ok(!script.includes('_zap_env'), 'no env file reader');
 	assert.ok(script.includes("command='/usr/bin/svc'"), 'the command runs directly');
 });
@@ -999,6 +1001,125 @@ test('sets an owner-only umask unless loosened', () => {
 			() => hardened_openrc_service({ ...OPENRC_BASE, umask }),
 			/umask .* must be four octal digits/,
 			umask
+		);
+	}
+});
+
+const MINIMAL = {
+	name: 'svc',
+	description: 'svc',
+	command: '/usr/bin/svc',
+	user: 'svc'
+} as const;
+
+test('limit_nofile: refused unless a whole number of at least 1', () => {
+	assert.ok(
+		hardened_openrc_service({ ...MINIMAL, limit_nofile: 1 }).includes("\nrc_ulimit='-n 1'\n")
+	);
+	for (const limit_nofile of [0, -1, 1.5, Number.NaN]) {
+		assert.throws(
+			() => hardened_openrc_service({ ...MINIMAL, limit_nofile }),
+			/limit_nofile .* must be a whole number/,
+			undefined,
+			String(limit_nofile)
+		);
+	}
+});
+
+test('memory_max: the cap and no swap as cgroup settings, checked at start', () => {
+	for (const memory_max of ['1536M', '2G', '1073741824', '1M', '1024K', '1048576']) {
+		const script = hardened_openrc_service({ ...MINIMAL, memory_max });
+		assert.ok(
+			script.includes(`\nrc_cgroup_settings='\nmemory.max ${memory_max}\nmemory.swap.max 0\n'\n`),
+			memory_max
+		);
+		assert.ok(
+			script.includes('start_pre() {\n\tif [ -z "${rc_cgroup_path}" ] || '),
+			'start_pre checks the cgroup first'
+		);
+		assert.match(script, /eerror 'memory_max is set, but .*'\n\t\treturn 1\n\tfi\n/);
+	}
+});
+
+const BUSYBOX = spawnSync('busybox', ['true']).status === 0;
+
+for (const shell of [['/bin/sh'], ['busybox', 'sh']]) {
+	test.skipIf(shell[0] === 'busybox' && !BUSYBOX)(
+		`memory_max: the check refuses a start unless both caps landed (${shell.join(' ')})`,
+		() => {
+			const script = hardened_openrc_service({ ...MINIMAL, memory_max: '512M' });
+			const check = /\tif \[ -z "\$\{rc_cgroup_path\}" \].*?\tfi\n/s.exec(script)?.[0];
+			assert.ok(check);
+			const dir = mkdtempSync(join(tmpdir(), 'zap-openrc-memory-'));
+			const run = (cgroup: string | undefined): number => {
+				const set = cgroup === undefined ? '' : `rc_cgroup_path=${single_quote(cgroup)}\n`;
+				const [program, ...prefix] = shell;
+				const result = spawnSync(
+					program!,
+					[...prefix, '-c', `eerror() { :; }\n${set}f() {\n${check}\treturn 0\n}\nf`],
+					{
+						env: { PATH: process.env.PATH }
+					}
+				);
+				return result.status ?? -1;
+			};
+			const cgroup = (name: string, files: Record<string, string>): string => {
+				const path = join(dir, name);
+				mkdirSync(path);
+				for (const [file, content] of Object.entries(files))
+					writeFileSync(join(path, file), content);
+				return path;
+			};
+			try {
+				assert.strictEqual(
+					run(cgroup('capped', { 'memory.max': '536870912\n', 'memory.swap.max': '0\n' })),
+					0,
+					'both caps in place'
+				);
+				assert.strictEqual(run(undefined), 1, 'no cgroup set up');
+				assert.strictEqual(run(cgroup('empty', {})), 1, 'no memory controller');
+				assert.strictEqual(
+					run(cgroup('uncapped', { 'memory.max': 'max\n', 'memory.swap.max': '0\n' })),
+					1,
+					'memory.max not written'
+				);
+				assert.strictEqual(
+					run(cgroup('no_swap_accounting', { 'memory.max': '536870912\n' })),
+					1,
+					'no memory.swap.max'
+				);
+				assert.strictEqual(
+					run(cgroup('swap_open', { 'memory.max': '536870912\n', 'memory.swap.max': 'max\n' })),
+					1,
+					'memory.swap.max not written'
+				);
+			} finally {
+				rmSync(dir, { recursive: true, force: true });
+			}
+		}
+	);
+}
+
+test('memory_max: refused malformed, a percentage or below 1M included', () => {
+	for (const memory_max of [
+		'75%',
+		'100%',
+		'0',
+		'',
+		'1.5G',
+		'max',
+		'512m',
+		'1536MB',
+		' 1G',
+		'1',
+		'1048575',
+		'1023K'
+	]) {
+		assert.throws(
+			() => hardened_openrc_service({ ...MINIMAL, memory_max }),
+			/memory_max .* no percentage/,
+			undefined,
+			JSON.stringify(memory_max)
 		);
 	}
 });

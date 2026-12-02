@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { assert, test } from 'vitest';
 
 import { env_ref } from '#lib/env_ref.ts';
-import { single_quote, sudo_as_user } from '#lib/shell.ts';
+import { MEMORY_MAX_FLOOR, memory_bytes, single_quote, sudo_as_user } from '#lib/shell.ts';
 
 test('single_quote wraps a value in single quotes, writing each quote as an escape', () => {
 	assert.equal(single_quote('/srv/app'), "'/srv/app'");
@@ -43,5 +43,16 @@ test('sudo_as_user quotes a user name and refuses one sudo would not read as it'
 	}
 	for (const user of [env_ref('U'), `a${env_ref('U')}b`]) {
 		assert.throws(() => sudo_as_user('r', user), /^r: user must be written out, not a reference/);
+	}
+});
+
+test('memory_bytes reads a size with a power-of-1024 suffix, NaN otherwise', () => {
+	assert.strictEqual(memory_bytes('1048576'), 1048576);
+	assert.strictEqual(memory_bytes('1024K'), 1048576);
+	assert.strictEqual(memory_bytes('1M'), MEMORY_MAX_FLOOR);
+	assert.strictEqual(memory_bytes('2G'), 2 * 1024 ** 3);
+	assert.strictEqual(memory_bytes('1T'), 1024 ** 4);
+	for (const size of ['', '0', '01M', '1.5G', '1m', '1MB', '75%', 'max', ' 1G', '-1']) {
+		assert.ok(Number.isNaN(memory_bytes(size)), JSON.stringify(size));
 	}
 });

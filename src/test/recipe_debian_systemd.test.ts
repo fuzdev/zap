@@ -389,7 +389,7 @@ test('inaccessible_paths: /run/user by default, replaceable, refused malformed',
 
 test('memory_max: no line by default, sizes and percentages, refused malformed', () => {
 	assert.ok(!hardened_systemd_unit(MINIMAL).includes('Memory'));
-	for (const memory_max of ['1536M', '2G', '1073741824', '75%', '100%']) {
+	for (const memory_max of ['1536M', '2G', '1073741824', '1M', '1024K', '1048576', '75%', '100%']) {
 		assert.ok(
 			hardened_systemd_unit({ ...MINIMAL, memory_max }).includes(
 				`\nMemoryMax=${memory_max}\nMemorySwapMax=0\n`
@@ -406,7 +406,10 @@ test('memory_max: no line by default, sizes and percentages, refused malformed',
 		'2GB',
 		'infinity',
 		'1G\nUser=root',
-		'-1'
+		'-1',
+		'1',
+		'1048575',
+		'1023K'
 	]) {
 		assert.throws(
 			() => hardened_systemd_unit({ ...MINIMAL, memory_max }),

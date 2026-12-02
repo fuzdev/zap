@@ -63,7 +63,7 @@
  * @module
  */
 
-import { ACCOUNT_NAME } from './shell.ts';
+import { ACCOUNT_NAME, MEMORY_MAX_FLOOR, memory_bytes } from './shell.ts';
 
 /**
  * Options for `hardened_systemd_unit`.
@@ -154,7 +154,8 @@ export interface HardenedSystemdUnitOptions {
 	inaccessible_paths?: Array<string>;
 	/**
 	 * `MemoryMax=` — the memory the service may use: bytes, a number with a `K`, `M`, `G`,
-	 * or `T` suffix, or a percentage of the host's memory. Written with
+	 * or `T` suffix (at least 1M; less is an OOM at start), or a percentage of the host's
+	 * memory. Written with
 	 * `MemorySwapMax=0`, so the cap is not stretched into swap: past it the kernel
 	 * kills a process, the whole unit stops (systemd's default `OOMPolicy`, a child such
 	 * as a git subprocess included), and `restart` applies. Omitted writes neither line,
@@ -287,10 +288,11 @@ export function hardened_systemd_unit(options: HardenedSystemdUnitOptions): stri
 	}
 	if (
 		memory_max !== undefined &&
-		!/^(?:[1-9][0-9]*[KMGT]?|(?:[1-9][0-9]?|100)%)$/.test(memory_max)
+		!/^(?:[1-9][0-9]?|100)%$/.test(memory_max) &&
+		!(memory_bytes(memory_max) >= MEMORY_MAX_FLOOR)
 	) {
 		throw new Error(
-			`hardened_systemd_unit: memory_max ${JSON.stringify(memory_max)} must be a positive number with an optional K, M, G, or T suffix, or a percentage up to 100%, such as '1536M' or '75%'`
+			`hardened_systemd_unit: memory_max ${JSON.stringify(memory_max)} must be a number of at least 1M with an optional K, M, G, or T suffix, or a percentage up to 100%, such as '1536M' or '75%'`
 		);
 	}
 	if (limit_nofile !== undefined && (!Number.isSafeInteger(limit_nofile) || limit_nofile < 1)) {
