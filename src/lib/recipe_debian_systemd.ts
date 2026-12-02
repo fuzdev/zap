@@ -163,6 +163,14 @@ export interface HardenedSystemdUnitOptions {
 	 */
 	memory_max?: string;
 	/**
+	 * `LimitNOFILE=` — the service's open-file limit, soft and hard alike. Omitted writes
+	 * no line, and the service gets systemd's default: a soft limit of 1024, which a
+	 * runtime that doesn't raise its own (Rust's standard library, tokio) keeps, so
+	 * past 1024 sockets and files an `accept` fails. Size it above what the proxy in
+	 * front may hold open to the service, plus its database pool and files.
+	 */
+	limit_nofile?: number;
+	/**
 	 * `UMask=` — four octal digits. Defaults to `'0077'`; pass `'0022'` (or `'0027'` for
 	 * a group) when another account reads what the service writes.
 	 */
@@ -212,6 +220,7 @@ export function hardened_systemd_unit(options: HardenedSystemdUnitOptions): stri
 		private_users = capabilities.length === 0,
 		inaccessible_paths = ['-/run/user'],
 		memory_max,
+		limit_nofile,
 		hardening_comment
 	} = options;
 
@@ -284,6 +293,11 @@ export function hardened_systemd_unit(options: HardenedSystemdUnitOptions): stri
 			`hardened_systemd_unit: memory_max ${JSON.stringify(memory_max)} must be a positive number with an optional K, M, G, or T suffix, or a percentage up to 100%, such as '1536M' or '75%'`
 		);
 	}
+	if (limit_nofile !== undefined && (!Number.isSafeInteger(limit_nofile) || limit_nofile < 1)) {
+		throw new Error(
+			`hardened_systemd_unit: limit_nofile ${limit_nofile} must be a whole number of at least 1`
+		);
+	}
 	for (const path of inaccessible_paths) {
 		if (!/^-?\/[^\s]+$/.test(path) || path.endsWith('\\')) {
 			throw new Error(
@@ -346,6 +360,7 @@ export function hardened_systemd_unit(options: HardenedSystemdUnitOptions): stri
 		inaccessible_paths.length === 0 ? '' : `InaccessiblePaths=${inaccessible_paths.join(' ')}\n`;
 	const private_users_line = private_users ? 'PrivateUsers=true\n' : '';
 	const memory_line = memory_max === undefined ? '' : `MemoryMax=${memory_max}\nMemorySwapMax=0\n`;
+	const nofile_line = limit_nofile === undefined ? '' : `LimitNOFILE=${limit_nofile}\n`;
 
 	return `[Unit]
 Description=${description}
@@ -361,7 +376,7 @@ Restart=${restart}
 RestartSec=${restart_sec}
 StandardOutput=journal
 StandardError=journal
-${memory_line}
+${memory_line}${nofile_line}
 # Security hardening
 NoNewPrivileges=true
 ProtectSystem=strict
@@ -387,4 +402,172 @@ ${filter_lines}
 [Install]
 WantedBy=${wanted_by}
 `;
+}
+
+/** Options for `hardened_systemd_timer`. */
+export interface HardenedSystemdTimerOptions {
+	/** `Description=` of both units. One line. */
+	description: string;
+	/**
+	 * `ExecStart=` of the service: the program's absolute path and its arguments, with
+	 * no prefix (each would run the job outside the sandbox or read its failure as
+	 * success).
+	 */
+	exec_start: string;
+	/** `User=`, by name, not `root`. Also `Group=`. */
+	user: string;
+	/**
+	 * `ReadWritePaths=`: what the job writes through `ProtectSystem=strict` and
+	 * `ProtectHome=read-only`. Each must exist when the job starts.
+	 */
+	read_write_paths: Array<string>;
+	/**
+	 * The timer's `OnCalendar=`, in systemd's calendar syntax (`*-*-* 04:17:00 UTC`). The
+	 * timer is `Persistent=true`, so a run missed while the host was down happens at
+	 * boot.
+	 */
+	on_calendar: string;
+	/** `After=` units of the service, such as `'postgresql.service'`. Defaults to none. */
+	after?: Array<string>;
+	/** The timer's `RandomizedDelaySec=`, in seconds. Defaults to `600`. */
+	randomized_delay_sec?: number;
+	/**
+	 * The service's `TimeoutStartSec=`, in seconds: a run still going then is stopped and
+	 * fails, so a hung job doesn't hold back every later start. Defaults to `3600`.
+	 */
+	timeout_start_sec?: number;
+}
+
+/** The two unit files of `hardened_systemd_timer`. */
+export interface HardenedSystemdTimer {
+	/** The `<name>.service` text: the job, a sandboxed oneshot. */
+	service: string;
+	/** The `<name>.timer` text, which starts it. */
+	timer: string;
+}
+
+/**
+ * Build a scheduled job: a `oneshot` service and the timer that starts it, for files at
+ * `/etc/systemd/system/<name>.service` and `<name>.timer`, with a `service` resource
+ * for `<name>.timer` enabled and running whose `restart_on` names both files: zap
+ * reloads systemd only when a service resource acts, so a change to the `.service`
+ * file alone is otherwise never loaded. The service runs as `user`, at idle CPU and
+ * I/O priority, with `NoNewPrivileges`, a read-only system and home apart from
+ * `read_write_paths`, a private `/tmp`, devices, and user namespace, no
+ * capabilities, and Unix sockets only (a local database's included): a job that
+ * reaches the network needs a unit of its own. A run that fails, or outlasts
+ * `timeout_start_sec`, leaves the service failed (`systemctl --failed`); the timer
+ * starts it again at the next time.
+ *
+ * @returns the two unit files' texts.
+ * @throws Error if `user` is not an unprivileged account name, `exec_start` doesn't
+ * begin with an absolute path, a value holds a line break or a `%` (which systemd
+ * expands), or `randomized_delay_sec` or `timeout_start_sec` is not a whole number
+ */
+export function hardened_systemd_timer(options: HardenedSystemdTimerOptions): HardenedSystemdTimer {
+	const {
+		description,
+		exec_start,
+		user,
+		read_write_paths,
+		on_calendar,
+		after = [],
+		randomized_delay_sec = 600,
+		timeout_start_sec = 3600
+	} = options;
+	if (!ACCOUNT_NAME.test(user) || user === 'root') {
+		throw new Error(
+			`hardened_systemd_timer: user ${JSON.stringify(user)} must be an unprivileged account name`
+		);
+	}
+	if (!exec_start.startsWith('/')) {
+		throw new Error(
+			`hardened_systemd_timer: exec_start ${JSON.stringify(exec_start)} must begin with the program's absolute path`
+		);
+	}
+	for (const [field, value] of [
+		['description', description],
+		['exec_start', exec_start],
+		['on_calendar', on_calendar],
+		...after.map((entry): [string, string] => ['after', entry]),
+		...read_write_paths.map((path): [string, string] => ['read_write_paths', path])
+	]) {
+		if (value === '' || /[\r\n%]/.test(value!) || value!.endsWith('\\')) {
+			throw new Error(
+				`hardened_systemd_timer: ${field} must be one non-empty line with no \`%\`, not ending in \`\\\``
+			);
+		}
+	}
+	for (const path of read_write_paths) {
+		if (!/^\/\S*$/.test(path)) {
+			throw new Error(
+				`hardened_systemd_timer: read_write_paths entry ${JSON.stringify(path)} must be an absolute path with no whitespace`
+			);
+		}
+	}
+	if (!Number.isSafeInteger(randomized_delay_sec) || randomized_delay_sec < 0) {
+		throw new Error(
+			`hardened_systemd_timer: randomized_delay_sec ${randomized_delay_sec} must be a whole number`
+		);
+	}
+	if (!Number.isSafeInteger(timeout_start_sec) || timeout_start_sec < 1) {
+		throw new Error(
+			`hardened_systemd_timer: timeout_start_sec ${timeout_start_sec} must be a whole number of at least 1`
+		);
+	}
+	const after_line = after.length === 0 ? '' : `After=${after.join(' ')}\n`;
+	const read_write_line =
+		read_write_paths.length === 0 ? '' : `ReadWritePaths=${read_write_paths.join(' ')}\n`;
+
+	return {
+		service: `[Unit]
+Description=${description}
+${after_line}
+[Service]
+Type=oneshot
+User=${user}
+Group=${user}
+ExecStart=${exec_start}
+TimeoutStartSec=${timeout_start_sec}
+Nice=19
+IOSchedulingClass=idle
+StandardOutput=journal
+StandardError=journal
+
+# Security hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+${read_write_line}InaccessiblePaths=-/run/user
+CapabilityBoundingSet=
+PrivateTmp=true
+PrivateDevices=true
+PrivateUsers=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+`,
+		timer: `[Unit]
+Description=${description}
+
+[Timer]
+OnCalendar=${on_calendar}
+Persistent=true
+RandomizedDelaySec=${randomized_delay_sec}
+
+[Install]
+WantedBy=timers.target
+`
+	};
 }

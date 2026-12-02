@@ -3,11 +3,14 @@ import { assert, test } from 'vitest';
 import { env_ref } from '#lib/env_ref.ts';
 import {
 	NGINX_VALIDATE,
+	type NginxConfOptions,
 	type NginxSiteCoreOptions,
 	nginx_catch_all_server,
 	nginx_config_verify,
 	nginx_site_core,
-	rate_limit_zone,
+	limit_conn_directives,
+	limit_zones,
+	nginx_conf_core,
 	security_header_directives,
 	SSL_PARAMS_PATH,
 	site_security_header_directives,
@@ -67,37 +70,247 @@ test('ssl_params names the session cache zone it is given, and refuses one that 
 	}
 });
 
-test('rate_limit_zone reproduces the reference nginx-rate-limit content byte-for-byte', () => {
+test('limit_zones reproduces the reference limits file byte-for-byte', () => {
 	assert.equal(
-		rate_limit_zone(),
-		'limit_req_zone $binary_remote_addr zone=global:10m rate=10r/s;\n'
+		limit_zones(),
+		`# The per-address key: an IPv6 address by its /64 (its first four groups,
+# read from the text nginx writes, lowercase with "::" for the longest run
+# of two or more zero groups), anything else whole. The first three entries
+# are the addresses whose "::" ends inside the first four groups; in every
+# other one it reaches the fifth, so the groups written before it and zeros
+# make the key. nginx takes the first entry that matches. An address in
+# ::/96 or ::ffff:0:0/96 is written with a dotted tail, and lands on "::".
+# Named captures: a regex map overwrites a location's $1, $2, ...
+map $remote_addr $limit_key {
+    "~^::(?<limit_p>[0-9a-f]+:[0-9a-f]+)(?::[0-9a-f]+){4}$" 0:0:$limit_p;
+    "~^::(?<limit_p>[0-9a-f]+)(?::[0-9a-f]+){4}$" 0:0:0:$limit_p;
+    "~^(?<limit_p>[0-9a-f]+)::(?<limit_q>[0-9a-f]+)(?::[0-9a-f]+){4}$" $limit_p:0:0:$limit_q;
+    "~^(?<limit_p>[0-9a-f]+:[0-9a-f]+:[0-9a-f]+:[0-9a-f]+):" $limit_p;
+    "~^(?<limit_p>[0-9a-f]+:[0-9a-f]+:[0-9a-f]+)::" $limit_p:0;
+    "~^(?<limit_p>[0-9a-f]+:[0-9a-f]+)::" $limit_p:0:0;
+    "~^(?<limit_p>[0-9a-f]+)::" $limit_p:0:0:0;
+    "~^::" 0:0:0:0;
+    default $remote_addr;
+}
+
+limit_req_zone $limit_key zone=rate_address:10m rate=10r/s;
+limit_conn_zone $limit_key zone=conn_address:10m;
+limit_conn_zone $server_name zone=conn_total:1m;
+`
 	);
 });
 
-test('rate_limit_zone renders overrides for size and rate', () => {
-	assert.equal(
-		rate_limit_zone({ size: '20m', rate: '30r/s' }),
-		'limit_req_zone $binary_remote_addr zone=global:20m rate=30r/s;\n'
-	);
-	assert.equal(
-		rate_limit_zone({ size: '512k', rate: '600r/m' }),
-		'limit_req_zone $binary_remote_addr zone=global:512k rate=600r/m;\n'
-	);
+test('limit_zones renders overrides for size, rate, and conn_size', () => {
+	const zones = limit_zones({ size: '20m', rate: '600r/m', conn_size: '512k' });
+	assert.ok(zones.includes('limit_req_zone $limit_key zone=rate_address:20m rate=600r/m;\n'));
+	assert.ok(zones.includes('limit_conn_zone $limit_key zone=conn_address:512k;\n'));
 });
 
-test('rate_limit_zone refuses a size or rate that is not in its form', () => {
+test('limit_zones refuses a size, conn_size, or rate that is not in its form', () => {
 	for (const size of ['', '10m;', '10m rate=1r/s', '1g', 'm', '10m\n']) {
+		assert.throws(() => limit_zones({ size }), /limit_zones: size .* must be a number/, size);
 		assert.throws(
-			() => rate_limit_zone({ size }),
-			/rate_limit_zone: size .* must be a number/,
+			() => limit_zones({ conn_size: size }),
+			/limit_zones: conn_size .* must be a number/,
 			size
 		);
 	}
 	for (const rate of ['', '10r/s;', '10r/h', '10', 'r/s', '10r/s burst=5', '10r/s\n']) {
 		assert.throws(
-			() => rate_limit_zone({ rate }),
-			/rate_limit_zone: rate .* must be requests per second or minute/,
+			() => limit_zones({ rate }),
+			/limit_zones: rate .* must be requests per second or minute/,
 			rate
+		);
+	}
+});
+
+/**
+ * The key nginx's `map` gives `addr`: the first regex entry that matches, in order, its
+ * value with the named capture substituted, or the address itself. nginx's map takes
+ * PCRE; these entries use nothing JS regexes read differently.
+ */
+const limit_key_of = (addr: string): string => {
+	const entries = [...limit_zones().matchAll(/^ {4}"~(.+)" (\S+);$/gm)];
+	assert.equal(entries.length, 8);
+	for (const [, pattern, value] of entries) {
+		const match = new RegExp(pattern!).exec(addr);
+		if (match) return value!.replace(/\$([a-z_]+)/g, (_, name: string) => match.groups![name]!);
+	}
+	return addr;
+};
+
+/**
+ * An IPv6 address in RFC 5952 text, which nginx writes `$remote_addr` in but for the
+ * dotted tail it gives `::/96` and `::ffff:0:0/96`, tested apart.
+ */
+const rfc5952 = (groups: Array<number>): string => {
+	// the longest run of two or more zero groups, the first of equal ones, becomes `::`
+	let best_start = -1;
+	let best_length = 1;
+	for (let i = 0; i < 8;) {
+		if (groups[i] !== 0) {
+			i++;
+			continue;
+		}
+		let j = i;
+		while (j < 8 && groups[j] === 0) j++;
+		if (j - i > best_length) {
+			best_start = i;
+			best_length = j - i;
+		}
+		i = j;
+	}
+	const hex = groups.map((g) => g.toString(16));
+	if (best_start === -1) return hex.join(':');
+	return `${hex.slice(0, best_start).join(':')}::${hex.slice(best_start + best_length).join(':')}`;
+};
+
+test('the limit key is an IPv6 address cut to its /64, and an IPv4 address whole', () => {
+	assert.equal(limit_key_of('203.0.113.7'), '203.0.113.7');
+	assert.equal(limit_key_of('2001:db8:1:2:3:4:5:6'), '2001:db8:1:2');
+	assert.equal(limit_key_of('2001:db8:1:2::'), '2001:db8:1:2');
+	assert.equal(limit_key_of('2001:db8:1::5'), '2001:db8:1:0');
+	assert.equal(limit_key_of('2001:db8::1'), '2001:db8:0:0');
+	assert.equal(limit_key_of('2001::1:2:3:4'), '2001:0:0:0');
+	assert.equal(limit_key_of('::1'), '0:0:0:0');
+	assert.equal(limit_key_of('::'), '0:0:0:0');
+	assert.equal(limit_key_of('::1:2:3:4:5:6'), '0:0:1:2');
+	assert.equal(limit_key_of('::1:2:3:4:5'), '0:0:0:1');
+	assert.equal(limit_key_of('7::1:2:3:4:5'), '7:0:0:1');
+	assert.equal(limit_key_of('::ffff:192.0.2.1'), '0:0:0:0');
+	// nginx writes ::/96 with a dotted tail too
+	assert.equal(limit_key_of('::0.0.10.119'), '0:0:0:0');
+	assert.equal(limit_key_of('::10.102.10.119'), '0:0:0:0');
+	// every pattern of zero groups, against the key read from the groups themselves:
+	// the four leading ones, each without its leading zeros
+	for (let mask = 0; mask < 1 << 8; mask++) {
+		const groups = Array.from({ length: 8 }, (_, i) => (mask & (1 << i) ? 0 : 0x1a0 + i));
+		const addr = rfc5952(groups);
+		const expected = groups
+			.slice(0, 4)
+			.map((g) => g.toString(16))
+			.join(':');
+		assert.equal(limit_key_of(addr), expected, addr);
+	}
+});
+
+test('limit_conn_directives caps the address and site zones, 200 and 512 by default', () => {
+	assert.deepEqual(limit_conn_directives(), [
+		'limit_conn conn_address 200;',
+		'limit_conn conn_total 512;'
+	]);
+	assert.deepEqual(limit_conn_directives({ conn_per_address: 20, conn_total: 64 }), [
+		'limit_conn conn_address 20;',
+		'limit_conn conn_total 64;'
+	]);
+});
+
+test('limit_conn_directives refuses a cap that is not a whole number, or a per-address cap above the total', () => {
+	for (const bad of [0, -1, 1.5, Number.NaN]) {
+		assert.throws(
+			() => limit_conn_directives({ conn_per_address: bad }),
+			/conn_per_address .* must be a whole number/
+		);
+		assert.throws(
+			() => limit_conn_directives({ conn_total: bad }),
+			/conn_total .* must be a whole number/
+		);
+	}
+	assert.throws(
+		() => limit_conn_directives({ conn_per_address: 600 }),
+		/conn_per_address 600 exceeds conn_total 512/
+	);
+});
+
+test('the site caps connections in every proxied location and nowhere else', () => {
+	const site = build_site({
+		root: '/srv/build',
+		csp: CSP,
+		conn_per_address: 30,
+		conn_total: 90
+	});
+	assert.equal(site.split('        limit_conn conn_address 30;\n').length - 1, 3);
+	assert.equal(site.split('        limit_conn conn_total 90;\n').length - 1, 3);
+	assert.equal(site.split('limit_conn ').length - 1, 6, 'only the three proxied locations');
+	assert.throws(
+		() => build_site({ root: '/srv/build', csp: CSP, conn_per_address: 0 }),
+		/conn_per_address 0 must be a whole number/
+	);
+});
+
+const build_conf = (options?: NginxConfOptions): string =>
+	nginx_conf_core({
+		main: 'user test;',
+		http: '    sendfile on;',
+		http_includes: '    include /x/*.conf;',
+		...options
+	});
+
+test('nginx_conf_core sets the worker limits and timeouts, 4096 connections and 8192 files by default', () => {
+	assert.equal(
+		build_conf(),
+		`# Written by zap over the package's nginx.conf.
+user test;
+# Workers raise their own open-file limit past the service manager's soft
+# one; every connection a worker holds takes a descriptor, and a proxied
+# request two.
+worker_rlimit_nofile 8192;
+
+events {
+    worker_connections 4096;
+}
+
+http {
+    sendfile on;
+
+    # Client timeouts: the hold a slow client gets on a connection. The body
+    # and send timeouts bound the gap between two reads or writes, not the
+    # whole transfer.
+    client_header_timeout 10s;
+    client_body_timeout 20s;
+    send_timeout 20s;
+    keepalive_timeout 30s;
+    reset_timedout_connection on;
+
+    include /x/*.conf;
+}
+`
+	);
+	const tuned = build_conf({
+		worker_connections: 1000,
+		worker_rlimit_nofile: 2000,
+		client_header_timeout: '5s',
+		client_body_timeout: '1m',
+		send_timeout: '500ms',
+		keepalive_timeout: '15'
+	});
+	for (const line of [
+		'worker_rlimit_nofile 2000;',
+		'worker_connections 1000;',
+		'client_header_timeout 5s;',
+		'client_body_timeout 1m;',
+		'send_timeout 500ms;',
+		'keepalive_timeout 15;'
+	]) {
+		assert.ok(tuned.includes(line), line);
+	}
+});
+
+test('nginx_conf_core refuses a limit or timeout out of its form', () => {
+	assert.throws(() => build_conf({ worker_connections: 0 }), /worker_connections 0 must be/);
+	assert.throws(
+		() => build_conf({ worker_rlimit_nofile: 1.5 }),
+		/worker_rlimit_nofile 1.5 must be/
+	);
+	assert.throws(
+		() => build_conf({ worker_connections: 4096, worker_rlimit_nofile: 8191 }),
+		/worker_rlimit_nofile 8191 is less than twice worker_connections 4096/
+	);
+	for (const bad of ['', '0', '10 s', '10s;', '10d', '-1s', '10s\n']) {
+		assert.throws(
+			() => build_conf({ keepalive_timeout: bad }),
+			/keepalive_timeout .* must be a whole number/,
+			bad
 		);
 	}
 });
@@ -135,8 +348,10 @@ server {
     # being asked to slow down, not told the server is unavailable: 429 is the
     # status clients back off on, and it keeps rate limiting out of the 5xx
     # bucket that uptime monitoring reads as an outage. Set server-level so
-    # every limit_req below inherits it.
+    # every limit_req below inherits it. The connection caps answer the same
+    # way: past one, the client is asked to come back.
     limit_req_status 429;
+    limit_conn_status 429;
 
     # the app has no large uploads — keep request bodies modest.
     client_max_body_size 4m;
@@ -157,7 +372,11 @@ server {
         # the requests a page sends at once on load. This is one coarse limit
         # for the whole prefix: tighter per-route limits (on a login, say) are
         # the backend's to enforce.
-        limit_req zone=global burst=50 nodelay;
+        limit_req zone=rate_address burst=50 nodelay;
+        # Connections held at once, per address and for the whole site; a
+        # WebSocket counts for as long as it is open.
+        limit_conn conn_address 200;
+        limit_conn conn_total 512;
 
         proxy_pass http://127.0.0.1:{{port}};
         proxy_http_version 1.1;
@@ -185,7 +404,9 @@ server {
     location /health {
         # A probe carries no body. Pages probe it beside their /api calls, which
         # share the per-address bucket, so it takes /api's burst.
-        limit_req zone=global burst=50 nodelay;
+        limit_req zone=rate_address burst=50 nodelay;
+        limit_conn conn_address 200;
+        limit_conn conn_total 512;
         client_max_body_size 1k;
 
         proxy_pass http://127.0.0.1:{{port}};
@@ -202,7 +423,9 @@ server {
     # /ready). Proxied like /health so it reaches the backend rather than
     # 404ing at nginx.
     location = /ready {
-        limit_req zone=global burst=5 nodelay;
+        limit_req zone=rate_address burst=5 nodelay;
+        limit_conn conn_address 200;
+        limit_conn conn_total 512;
         client_max_body_size 1k;
         proxy_pass http://127.0.0.1:{{port}};
         proxy_http_version 1.1;
@@ -315,7 +538,7 @@ test('omitting client_max_body_size omits the directive', () => {
 	// The rate-limit paragraph still flows straight into `root` — the omitted
 	// block leaves no stray blank line behind it.
 	assert.ok(
-		site.includes('    limit_req_status 429;\n\n    root /srv/build;'),
+		site.includes('    limit_conn_status 429;\n\n    root /srv/build;'),
 		'rate-limit paragraph flows into root with one blank line'
 	);
 });
@@ -383,7 +606,7 @@ test('api_burst overrides the /api limit_req burst', () => {
 		csp: CSP,
 		api_burst: 100
 	});
-	assert.ok(site.includes('limit_req zone=global burst=100 nodelay;'), 'burst from input');
+	assert.ok(site.includes('limit_req zone=rate_address burst=100 nodelay;'), 'burst from input');
 });
 
 test('acme_webroot overrides the challenge root in the redirect server', () => {

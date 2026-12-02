@@ -7,7 +7,7 @@
  * config author places:
  *
  * - the **site** config at `/etc/nginx/http.d/<domain>.conf` (auto-included);
- * - the **rate-limit zone** at `/etc/nginx/http.d/rate_limit.conf` — `http`
+ * - the **limits file** (`limit_zones`) at `/etc/nginx/http.d/limits.conf` — `http`
  *   context, NOT `/etc/nginx/conf.d/` (which Alpine includes at the _main_
  *   context, where `limit_req_zone` is invalid);
  * - the **SSL snippet** at `SSL_PARAMS_PATH` (`/etc/nginx/snippets/ssl_params.conf`,
@@ -31,8 +31,10 @@ import {
 	type NginxSpaSiteOptions,
 	type NginxCatchAll,
 	type NginxCatchAllOptions,
+	type NginxConfOptions,
 	SSL_PARAMS_PATH,
 	nginx_catch_all_core,
+	nginx_conf_core,
 	nginx_site_core
 } from './recipe_nginx.ts';
 
@@ -68,5 +70,54 @@ export function alpine_nginx_catch_all(options?: NginxCatchAllOptions): NginxCat
 		...options,
 		default_path: '/etc/nginx/http.d/default.conf',
 		catch_all_path: '/etc/nginx/http.d/00-catch-all.conf'
+	});
+}
+
+/**
+ * Build Alpine's `nginx.conf` (`NGINX_CONF_PATH`, over the one the `nginx` package
+ * installs): the package's own settings, with the worker limits and client timeouts of
+ * `nginx_conf_core` set and the http-level `ssl_protocols` held to TLS 1.2 and 1.3, the
+ * versions the site's `ssl_params` allows. The includes are the package's: `http.d/`
+ * (the site, the catch-all, and the limits file) in the http block, `modules/` and
+ * `conf.d/` in the main one. Write it with `NGINX_VALIDATE` as its `validate`, after the
+ * package. An upgrade that changes the package's copy leaves it beside this one as
+ * `nginx.conf.apk-new`.
+ *
+ * @returns the file's text.
+ */
+export function alpine_nginx_conf(options?: NginxConfOptions): string {
+	return nginx_conf_core({
+		...options,
+		main: `user nginx;
+worker_processes auto;
+pcre_jit on;
+error_log /var/log/nginx/error.log warn;
+include /etc/nginx/modules/*.conf;
+include /etc/nginx/conf.d/*.conf;`,
+		http: `    include /etc/nginx/mime.types;
+    default_type application/octet-stream;
+    server_tokens off;
+    client_max_body_size 1m;
+    sendfile on;
+    tcp_nopush on;
+
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers on;
+    ssl_session_cache shared:SSL:2m;
+    ssl_session_timeout 1h;
+    ssl_session_tickets off;
+
+    gzip_vary on;
+
+    map $http_upgrade $connection_upgrade {
+        default upgrade;
+        '' close;
+    }
+
+    log_format main '$remote_addr - $remote_user [$time_local] "$request" '
+            '$status $body_bytes_sent "$http_referer" '
+            '"$http_user_agent" "$http_x_forwarded_for"';
+    access_log /var/log/nginx/access.log main;`,
+		http_includes: `    include /etc/nginx/http.d/*.conf;`
 	});
 }

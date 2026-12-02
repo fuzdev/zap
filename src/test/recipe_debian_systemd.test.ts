@@ -1,6 +1,7 @@
 import { assert, test } from 'vitest';
 
 import {
+	hardened_systemd_timer,
 	hardened_systemd_unit,
 	type HardenedSystemdUnitOptions
 } from '#lib/recipe_debian_systemd.ts';
@@ -414,4 +415,145 @@ test('memory_max: no line by default, sizes and percentages, refused malformed',
 			JSON.stringify(memory_max)
 		);
 	}
+});
+
+test('limit_nofile: no line by default, the limit beside the memory cap, refused malformed', () => {
+	assert.ok(!hardened_systemd_unit(MINIMAL).includes('LimitNOFILE'));
+	assert.ok(
+		hardened_systemd_unit({ ...MINIMAL, memory_max: '512M', limit_nofile: 8192 }).includes(
+			'\nMemoryMax=512M\nMemorySwapMax=0\nLimitNOFILE=8192\n\n# Security hardening\n'
+		)
+	);
+	for (const limit_nofile of [0, -1, 1.5, Number.NaN]) {
+		assert.throws(
+			() => hardened_systemd_unit({ ...MINIMAL, limit_nofile }),
+			/limit_nofile .* must be a whole number/,
+			undefined,
+			String(limit_nofile)
+		);
+	}
+});
+
+test('hardened_systemd_timer reproduces the reference units byte-for-byte', () => {
+	const { service, timer } = hardened_systemd_timer({
+		description: 'app backup',
+		exec_start: '/usr/local/bin/app-backup nightly',
+		user: 'app',
+		read_write_paths: ['/home/app/app/shared/backups'],
+		on_calendar: '*-*-* 04:17:00 UTC',
+		after: ['postgresql.service']
+	});
+	assert.equal(
+		service,
+		`[Unit]
+Description=app backup
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=app
+Group=app
+ExecStart=/usr/local/bin/app-backup nightly
+TimeoutStartSec=3600
+Nice=19
+IOSchedulingClass=idle
+StandardOutput=journal
+StandardError=journal
+
+# Security hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/app/app/shared/backups
+InaccessiblePaths=-/run/user
+CapabilityBoundingSet=
+PrivateTmp=true
+PrivateDevices=true
+PrivateUsers=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+`
+	);
+	assert.equal(
+		timer,
+		`[Unit]
+Description=app backup
+
+[Timer]
+OnCalendar=*-*-* 04:17:00 UTC
+Persistent=true
+RandomizedDelaySec=600
+
+[Install]
+WantedBy=timers.target
+`
+	);
+});
+
+test('hardened_systemd_timer takes its delay and timeout, and no After= without one', () => {
+	const { service, timer } = hardened_systemd_timer({
+		description: 'x',
+		exec_start: '/bin/true',
+		user: 'app',
+		read_write_paths: [],
+		on_calendar: 'daily',
+		randomized_delay_sec: 0,
+		timeout_start_sec: 60
+	});
+	assert.ok(service.includes('TimeoutStartSec=60\n'));
+	assert.ok(!service.includes('After='));
+	assert.ok(!service.includes('ReadWritePaths='));
+	assert.ok(timer.includes('RandomizedDelaySec=0\n'));
+});
+
+test('hardened_systemd_timer refuses root, a prefixed or relative program, and a line break', () => {
+	const base = {
+		description: 'x',
+		exec_start: '/bin/true',
+		user: 'app',
+		read_write_paths: [],
+		on_calendar: 'daily'
+	};
+	assert.throws(() => hardened_systemd_timer({ ...base, user: 'root' }), /unprivileged/);
+	for (const exec_start of ['-/bin/true', '+/bin/true', 'true']) {
+		assert.throws(() => hardened_systemd_timer({ ...base, exec_start }), /absolute path/);
+	}
+	assert.throws(
+		() => hardened_systemd_timer({ ...base, on_calendar: 'daily\nUser=root' }),
+		/on_calendar must be one/
+	);
+	assert.throws(
+		() => hardened_systemd_timer({ ...base, read_write_paths: ['/a b'] }),
+		/no whitespace/
+	);
+	assert.throws(() => hardened_systemd_timer({ ...base, randomized_delay_sec: -1 }), /whole/);
+	assert.throws(() => hardened_systemd_timer({ ...base, timeout_start_sec: 0 }), /at least 1/);
+	for (const user of ['App', '1app', 'a b', '']) {
+		assert.throws(() => hardened_systemd_timer({ ...base, user }), /unprivileged/, user);
+	}
+	assert.throws(
+		() => hardened_systemd_timer({ ...base, description: 'x\nExecStartPre=/bin/sh' }),
+		/description must be one/
+	);
+	assert.throws(
+		() => hardened_systemd_timer({ ...base, after: ['a.service\nUser=root'] }),
+		/after must be one/
+	);
+	assert.throws(() => hardened_systemd_timer({ ...base, exec_start: '/bin/backup %h' }), /no `%`/);
+	assert.throws(
+		() => hardened_systemd_timer({ ...base, description: 'continued \\' }),
+		/not ending in/
+	);
 });

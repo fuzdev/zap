@@ -47,13 +47,17 @@ carry the family in the artifact's own name (`hardened_systemd_unit`,
 |---|---|---|
 | `recipe_nginx.ts` | `nginx_site_core` | the portable single-page-app server block ([the app shape it assumes](#the-nginx-site)): static root, `/api` proxy with a rate limit, security headers with the `hsts` you choose, CSP, and a redirect to it for alias names such as `www.`; returned as whole `template` content, the `domain` and `port` you pass held to `hostname` and `port`. An alias name is a literal host name, where a whole label may be `{{domain}}` (`www.{{domain}}`), or carries a reference (`zap.env('MIRROR_DOMAIN')`), which becomes a variable of its own, `redirect_domain_<i>` for the entry at index `i`, held to `hostname` |
 | `recipe_nginx.ts` | `nginx_catch_all_core`, `nginx_catch_all_server`, `nginx_remove_default_core` | the catch-all core: the stock default site removed, then a `default_server` on every socket the site listens on that closes a request for any other host name (`444`) and refuses its TLS handshake, carrying the site's SSL parameters |
-| `recipe_nginx.ts` | `ssl_params`, `rate_limit_zone` | the TLS snippet, its session cache in a zone of its own (`zap_SSL` unless you name one), and the rate-limit zone |
+| `recipe_nginx.ts` | `ssl_params`, `limit_zones` | the TLS snippet, its session cache in a zone of its own (`zap_SSL` unless you name one), and the http-context limits file: the per-address key (`LIMIT_KEY`: an IPv6 address by its `/64`, an IPv4 address whole) and the rate and connection zones the site references |
 | `recipe_nginx.ts` | `SSL_PARAMS_PATH` | where the TLS snippet goes, the same on both distros; the site wrappers include it from there |
 | `recipe_nginx.ts` | `RATE_LIMIT_ZONE` | the rate-limit zone name an `extra_locations` block's own `limit_req` references |
+| `recipe_nginx.ts` | `LIMIT_KEY`, `CONN_ADDRESS_ZONE`, `CONN_TOTAL_ZONE` | the per-address key variable and the connection zone names `limit_zones` defines. The key map captures by name, and a matching regex map overwrites a location's numbered captures, so a regex location under these limits reads its own captures by name. A zone's key can't change under its name on a running host (nginx refuses the reload and keeps the old config, while `nginx -t` passes), so a new key takes a new zone name |
+| `recipe_nginx.ts` | `nginx_conf_core` | the neutral `nginx.conf` core under `debian_nginx_conf` / `alpine_nginx_conf`: the worker limits, the client timeouts, and `reset_timedout_connection` around the distro's own lines |
+| `recipe_nginx.ts` | `limit_conn_directives` | the per-address and total connection caps (`conn_per_address`, default 200; `conn_total`, default 512) an `extra_locations` block that proxies to the backend repeats with the site's values; the site writes them in `/api`, `/health`, and `/ready`. A WebSocket counts while it is open and each HTTP/2 stream apart; an idle or handshaking connection doesn't, which leaves it to the `nginx.conf` timeouts. Past a cap nginx answers 429 |
 | `recipe_nginx.ts` | `site_security_header_directives` | the security-header lines, the site's HSTS and CSP included, an `extra_locations` block with its own `add_header` repeats; pass it the site's `csp` and `hsts` |
 | `recipe_nginx.ts` | `security_header_directives` | those lines without the CSP, for a block that sets a policy of its own |
 | `recipe_nginx.ts` | `NGINX_VALIDATE` | `sudo nginx -t`, for a `file`'s `validate` |
 | `recipe_nginx.ts` | `nginx_config_verify` | a `verify` payload that re-checks the config every plan |
+| `recipe_backup.ts` | `postgres_backup_script` | a script, run as `<script> <kind>`, that dumps one PostgreSQL database (`pg_dump`'s custom format, read back whole with `pg_restore --list`) and archives the directories you name beside it (less `exclude`, such as a store's directory of files being written) into `<dir>/<kind>-<UTC stamp>`, keeps the newest `keep` of each kind, refuses below a free-space floor or as `root`, cleans up after a failed run, and holds a lock (`flock -n`, util-linux or BusyBox) so two runs don't interleave. Run it from a timer for a nightly copy and from `deploy.prepare` for one before each release's migrations; a machine off the host pulls the copies |
 | `recipe_csp.ts` | `spa_csp` | a `Content-Security-Policy` value for a single-page app, with hooks for a websocket origin, `'wasm-unsafe-eval'` (`wasm_unsafe_eval: true`, for an app that compiles WebAssembly), and extra `connect-src`, `img-src`, `worker-src` entries; pass it to the site recipe's `csp`. It allows `'unsafe-inline'` scripts and styles, which a prerendered SvelteKit build needs, so it limits where code loads from but doesn't stop an injected inline script |
 | `recipe_ssh.ts` | `ssh_hardening` | an `sshd_config.d` drop-in (key-only, no root login, `AllowUsers` the given user, an account name and never an sshd pattern, tightened auth tries and grace time); name it to sort first, such as `00-hardened.conf`, since sshd keeps the first value it reads |
 | `recipe_ssh.ts` | `SSHD_VALIDATE`, `ssh_hardening_verify` | `sudo sshd -t`, for the drop-in's `validate`, and a `verify` payload that asserts the hardening in the config sshd applies to the given user's login (`Match` blocks included) every plan, `AllowUsers` (the given user and no other, since sshd adds up `AllowUsers` across files) and the tunables included; give it the options `ssh_hardening` got |
@@ -74,7 +78,9 @@ carry the family in the artifact's own name (`hardened_systemd_unit`,
 | Module | Exports | What it gives you |
 |---|---|---|
 | `recipe_debian_nginx.ts` | `debian_nginx_spa_site`, `debian_nginx_catch_all` | the SPA site's `template` content, for a file in `sites-available/` and link into `sites-enabled/`, and the catch-all: a `script` removing `sites-enabled/default` and a `file` at `conf.d/00-catch-all.conf`, ordered after it. A site meant to answer any host name declares only the `script` |
-| `recipe_debian_systemd.ts` | `hardened_systemd_unit` | a unit with `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`, private tmp and devices, restricted address families, an explicit `ReadWritePaths` list, no capabilities, the `@system-service` syscall filter, `UMask=0077`, a private user namespace, no `/run/user`, and an optional `MemoryMax` (everything from the capabilities on has its own option); refuses `root` as its user or group and an `ExecStart` prefix that escapes `User=` or the sandbox |
+| `recipe_debian_systemd.ts` | `hardened_systemd_timer` | a scheduled job: a sandboxed `oneshot` service (unprivileged, idle priority, read-only system and home but for `read_write_paths`, Unix sockets only) and a `Persistent` timer that starts it at `on_calendar`, the run bounded by `timeout_start_sec`; declare a `service` for `<name>.timer`, enabled and running, with `restart_on` naming both unit files, since systemd reloads only when a service resource acts |
+| `recipe_debian_nginx.ts` | `debian_nginx_conf` | `nginx.conf` (`NGINX_CONF_PATH`) over the package's: its settings and includes, `worker_connections` 4096, `worker_rlimit_nofile` 8192, client header 10 s, body and send 20 s, keepalive 30 s, and TLS 1.2 and up at the http level. The file is a dpkg conffile, so a package upgrade that changes it asks which to keep |
+| `recipe_debian_systemd.ts` | `hardened_systemd_unit` | a unit with `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`, private tmp and devices, restricted address families, an explicit `ReadWritePaths` list, no capabilities, the `@system-service` syscall filter, `UMask=0077`, a private user namespace, no `/run/user`, and an optional `MemoryMax` and `LimitNOFILE` (everything from the capabilities on has its own option); refuses `root` as its user or group and an `ExecStart` prefix that escapes `User=` or the sandbox |
 | `recipe_debian_certbot.ts` | `debian_certbot_standalone_issue`, `debian_certbot_reload_nginx_hook` | the first-issue bootstrap `script`, stopping nginx with `systemctl`, and the deploy hook that reloads nginx after a renewal (`certbot.timer` renews, but reloads nothing) |
 | `recipe_debian_ssh.ts` | `debian_ssh_service` | the sshd `service` on systemd's `ssh` unit, which Ubuntu's `ssh.socket` also starts; not for a Debian host with a hand-enabled `Accept=yes` socket |
 | `recipe_debian_postgres.ts` | `postgres_apt_repo` | the PGDG `apt_repo` payload |
@@ -85,6 +91,7 @@ carry the family in the artifact's own name (`hardened_systemd_unit`,
 | Module | Exports | What it gives you |
 |---|---|---|
 | `recipe_alpine_nginx.ts` | `alpine_nginx_spa_site`, `alpine_nginx_catch_all` | the SPA site's `template` content, for a file at `http.d/<domain>.conf`, and the catch-all: a `script` removing `http.d/default.conf` and a `file` at `http.d/00-catch-all.conf`, ordered after it |
+| `recipe_alpine_nginx.ts` | `alpine_nginx_conf` | `nginx.conf` (`NGINX_CONF_PATH`) over the package's, with the limits and timeouts `debian_nginx_conf` sets |
 | `recipe_alpine_openrc.ts` | `hardened_openrc_service` | a `supervise-daemon` init script with capability bounding, `umask` `0077` (loosened by its option), `ulimit`, respawn, and an optional `bwrap` isolation tier with an explicit read-write path list; refuses `root` as its user or group |
 | `recipe_alpine_certbot.ts` | `alpine_certbot_standalone_issue`, `alpine_certbot_renew_cron`, `alpine_certbot_reload_nginx_hook`, `alpine_periodic_daily_file`, `ALPINE_PERIODIC_DAILY` | the first-issue bootstrap `script`, stopping nginx with `rc-service`, the daily renewal script BusyBox `crond` runs, the deploy hook that reloads nginx after a renewal, and the `/etc/periodic/daily` placement helper |
 | `recipe_alpine_ssh.ts` | `alpine_ssh_service` | the sshd `service` on OpenRC's `sshd` |
@@ -104,7 +111,7 @@ The site recipes (`debian_nginx_spa_site`, `alpine_nginx_spa_site`, over
 
 nginx terminates TLS, redirects HTTP to HTTPS (serving the ACME challenge
 plain), sets the security headers and the CSP, rate-limits `/api`, `/health`, and
-`/ready` per client address, forwards the `Authorization` header, and sends the
+`/ready` per client address and caps the connections they hold, forwards the `Authorization` header, and sends the
 client's address in `X-Forwarded-For`. The rest is the backend's:
 authentication, tighter per-route limits (on a login, say), refusing a
 credential where it shouldn't be used, and trusting `X-Forwarded-For` only from
@@ -119,6 +126,14 @@ is how a browser forgets the policy, and `false` sends no header. A block of
 your own with its own `add_header` repeats the set with
 `site_security_header_directives({csp, hsts})`, the same `hsts` the site got:
 it takes no default, so a block can't send a different policy than the site's.
+
+The site references zones only the `limit_zones` file defines, so write that file
+(under `conf.d/` on Debian, `http.d/` on Alpine) before the site, each with
+`NGINX_VALIDATE` as its `validate`: a site written first fails `nginx -t` and
+is rolled back. The connection caps assume the worker limits of
+`debian_nginx_conf` / `alpine_nginx_conf`: the stock `worker_connections`
+(768 on Debian, 1024 on Alpine) is below what 512 proxied connections hold,
+two each.
 
 Every value the recipe interpolates as text is refused when it could change the
 config's structure: `root`, `acme_webroot`, `spa_try_files`, and
@@ -147,7 +162,7 @@ The shipped recipes follow these, and they keep your own composable too.
 
 - **One value, one home.** Anything two recipes must agree on (a rate-limit zone
   name, a token path, the ACME webroot) is one constant or flows through one
-  recipe's option. The nginx rate-limit zone is the precedent: `rate_limit_zone`
+  recipe's option. The nginx rate-limit zone is the precedent: `limit_zones`
   defines it and `nginx_site_core` references it through one exported constant,
   `RATE_LIMIT_ZONE`, so the two can't drift. The SSH port is a value three
   recipes must agree on and a config gives: a deny-default firewall that allows

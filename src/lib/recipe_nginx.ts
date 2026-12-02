@@ -12,16 +12,22 @@
  * - a backend on a loopback port answering `/api` (HTTP and WebSocket), `/health`,
  *   and `/ready`, the readiness check a `zap deploy` health gate polls.
  *
- * nginx rate-limits `/api`, `/health`, and `/ready` per client address, sets the security headers
- * and CSP, and forwards the client's address in `X-Forwarded-For`. Everything else is
+ * nginx rate-limits `/api`, `/health`, and `/ready` per client address (an IPv6 address
+ * by its `/64`), caps the connections they hold per address and in total, sets the
+ * security headers and CSP, and forwards the client's address in `X-Forwarded-For`. Everything else is
  * the backend's: authentication, per-route limits (a login, say), refusing a credential
  * where it shouldn't be used, and taking the client address from `X-Forwarded-For`
  * only from the loopback hop. The fragments:
  *
  * - `ssl_params` — the shared `ssl_protocols`/`ssl_ciphers`/session snippet
  *   content, identical across distros, written at `SSL_PARAMS_PATH` on both.
- * - `rate_limit_zone` — the `limit_req_zone` line for the http-context rate
- *   limiter, identical across distros.
+ * - `limit_zones` — the http-context limits file: the per-address key and the
+ *   rate and connection zones the site's limits reference, identical across
+ *   distros. `limit_conn_directives` gives the connection caps for a proxied
+ *   location of a config's own.
+ * - `nginx_conf_core` — `nginx.conf` with the worker limits and client timeouts set,
+ *   through the `debian_nginx_conf` / `alpine_nginx_conf` wrappers, which keep each
+ *   package's own settings.
  * - `nginx_site_core` — the full site: the HTTPS `server { listen 443 ssl }`
  *   block (SSL, security headers, the `/api` proxy, `/health`, `/ready`, `/_app`,
  *   the SPA catch-all, plus any app-specific `extra_locations`) and the HTTP→HTTPS
@@ -32,7 +38,7 @@
  *
  * The server-block _content_ and the snippet path are the same on both distros. What
  * differs is placement: the caller writes the site to `sites-available/` (linked into
- * `sites-enabled/`) on Debian and to `http.d/` on Alpine, and the `rate_limit_zone`
+ * `sites-enabled/`) on Debian and to `http.d/` on Alpine, and the `limit_zones`
  * file to `conf.d/` or `http.d/`; and the stock default site sits in `sites-enabled/`
  * or `http.d/`. The public site recipes are the thin `debian_nginx_spa_site` /
  * `alpine_nginx_spa_site` wrappers (with the matching `*_nginx_catch_all`)
@@ -161,28 +167,68 @@ ssl_session_tickets off;
 }
 
 /**
- * The single rate-limit zone name, shared by `rate_limit_zone` (which _defines_ the
- * zone) and `nginx_site_core` (whose `/api` + `/ready` `limit_req` directives
+ * The single rate-limit zone name, shared by `limit_zones` (which _defines_ the zone)
+ * and `nginx_site_core` (whose `/api`, `/health`, and `/ready` `limit_req` directives
  * _reference_ it). One constant so the definition and the references can't drift — a
  * `limit_req` naming a zone no `limit_req_zone` defined fails `nginx -t`. (This is why
  * the zone name isn't an option: it would let the two sides diverge silently.)
  *
  * A fixed name assumes one zap-managed site per host. Two of them would write the same
- * `rate_limit.conf` path with each other's rate — fighting on every apply — and
- * co-declaring the zone in one http context fails `nginx -t` on the duplicate.
- * Co-hosting needs a per-site zone name (and path) before it needs anything else here.
+ * limits file with each other's rate — fighting on every apply — and co-declaring the
+ * zone in one http context fails `nginx -t` on the duplicate. Co-hosting needs a
+ * per-site zone name (and path) before it needs anything else here.
  *
  * Exported so a config's own `limit_req` (in an `extra_locations` block) references
  * the zone by this constant rather than repeating its name.
+ *
+ * A zone's key can't change under its name on a running host: nginx refuses the
+ * reload (`limit_req "<zone>" uses the "<key>" key while previously it used ...` in
+ * the error log) and keeps serving the old config, while `nginx -t`, which builds a
+ * fresh config, passes, and the reload command exits 0. So a new key takes a new
+ * zone name; this one replaced `global`, keyed on the whole address.
  */
-export const RATE_LIMIT_ZONE = 'global';
+export const RATE_LIMIT_ZONE = 'rate_address';
 
-/** Options for `rate_limit_zone`. */
-export interface RateLimitZoneOptions {
-	/** Shared-memory zone size, a number with an optional `k` or `m` suffix. Defaults to `'10m'`. */
+/**
+ * The connection zone keyed per client address (`LIMIT_KEY`), defined by `limit_zones`
+ * and referenced by `limit_conn_directives`. Fixed for the reason `RATE_LIMIT_ZONE` is.
+ */
+export const CONN_ADDRESS_ZONE = 'conn_address';
+
+/**
+ * The connection zone keyed per site (`$server_name`), so its count is every
+ * connection the site's proxied locations hold at once. Defined by `limit_zones`,
+ * referenced by `limit_conn_directives`.
+ */
+export const CONN_TOTAL_ZONE = 'conn_total';
+
+/**
+ * The nginx variable every per-address limit keys on, defined by the `map` that
+ * `limit_zones` writes: an IPv4 address whole, an IPv6 address by its `/64`. One holder of
+ * a `/64` can pick any of its 2^64 addresses, so a key on the whole IPv6 address gives it
+ * a bucket per request; the spine's own limiters key the `/64` too.
+ *
+ * The map's regexes capture into `$limit_p` and `$limit_q`, and a regex map that
+ * matches also overwrites the request's numbered captures (`$1`, `$2`, ...), which
+ * happens for an IPv6 client when a limit reads the key, before the content phase. A
+ * regex location that carries these limits reads its captures by name, which survive.
+ */
+export const LIMIT_KEY = '$limit_key';
+
+/** Options for `limit_zones`. */
+export interface LimitZonesOptions {
+	/**
+	 * The request-rate zone's shared memory, a number with an optional `k` or `m` suffix.
+	 * Defaults to `'10m'`.
+	 */
 	size?: string;
 	/** `rate=` cap, requests per second or minute (`'10r/s'`, `'30r/m'`). Defaults to `'10r/s'`. */
 	rate?: string;
+	/**
+	 * The per-address connection zone's shared memory, in the form `size` takes. Defaults
+	 * to `'10m'`.
+	 */
+	conn_size?: string;
 }
 
 /** What an nginx size must be: a number, optionally `k` or `m` (any case). */
@@ -192,30 +238,121 @@ const NGINX_SIZE = /^[0-9]+[kKmM]?$/;
 const NGINX_RATE = /^[0-9]+r\/[sm]$/;
 
 /**
- * Build the http-context rate-limit zone line (`rate_limit.conf`, which the caller
- * writes under `conf.d/` on Debian and `http.d/` on Alpine).
+ * Build the http-context limits file (`limits.conf`, which the caller writes under
+ * `conf.d/` on Debian and `http.d/` on Alpine): every zone the site's limits reference,
+ * and the per-address key they share.
  *
- * Emits the single directive the `/api` and `/ready` `limit_req` directives reference,
- * `limit_req_zone $binary_remote_addr zone=<zone>:<size> rate=<rate>;`, keyed on the client
- * IP; the defaults suit a single-page app's API.
+ * - the `map` defining `LIMIT_KEY`: an IPv6 address cut to its first four groups (its
+ *   `/64`), read from nginx's text form of the address (lowercase, the longest run of
+ *   zero groups written `::`, and a dotted tail in `::/96` and `::ffff:0:0/96`, which
+ *   are in `::/64` either way); anything else, IPv4, whole;
+ * - the request-rate zone `RATE_LIMIT_ZONE`, keyed on `LIMIT_KEY`;
+ * - the connection zones `CONN_ADDRESS_ZONE` (keyed on `LIMIT_KEY`) and `CONN_TOTAL_ZONE`
+ *   (keyed on `$server_name`), which `limit_conn_directives` caps.
  *
- * @returns the directive text, terminated by a trailing newline.
- * @throws Error if `size` or `rate` is not in its form
+ * The defaults suit a single-page app's API. Renaming a zone or changing its key on a
+ * running host: see `RATE_LIMIT_ZONE`. Moving off an earlier limits file: write this
+ * one at a new path, then remove the old one after the site has moved to the new
+ * zones, so each write's `nginx -t` passes.
+ *
+ * @returns the file's text, terminated by a trailing newline.
+ * @throws Error if `size`, `conn_size`, or `rate` is not in its form
  */
-export function rate_limit_zone(options?: RateLimitZoneOptions): string {
-	const { size = '10m', rate = '10r/s' } = options ?? {};
-	if (!NGINX_SIZE.test(size)) {
-		throw new Error(
-			`rate_limit_zone: size ${JSON.stringify(size)} must be a number with an optional \`k\` or \`m\`, such as \`10m\``
-		);
+export function limit_zones(options?: LimitZonesOptions): string {
+	const { size = '10m', rate = '10r/s', conn_size = '10m' } = options ?? {};
+	for (const [field, value] of [
+		['size', size],
+		['conn_size', conn_size]
+	] as const) {
+		if (!NGINX_SIZE.test(value)) {
+			throw new Error(
+				`limit_zones: ${field} ${JSON.stringify(value)} must be a number with an optional \`k\` or \`m\`, such as \`10m\``
+			);
+		}
 	}
 	if (!NGINX_RATE.test(rate)) {
 		throw new Error(
-			`rate_limit_zone: rate ${JSON.stringify(rate)} must be requests per second or minute, such as \`10r/s\``
+			`limit_zones: rate ${JSON.stringify(rate)} must be requests per second or minute, such as \`10r/s\``
 		);
 	}
 
-	return `limit_req_zone $binary_remote_addr zone=${RATE_LIMIT_ZONE}:${size} rate=${rate};\n`;
+	return `# The per-address key: an IPv6 address by its /64 (its first four groups,
+# read from the text nginx writes, lowercase with "::" for the longest run
+# of two or more zero groups), anything else whole. The first three entries
+# are the addresses whose "::" ends inside the first four groups; in every
+# other one it reaches the fifth, so the groups written before it and zeros
+# make the key. nginx takes the first entry that matches. An address in
+# ::/96 or ::ffff:0:0/96 is written with a dotted tail, and lands on "::".
+# Named captures: a regex map overwrites a location's $1, $2, ...
+map $remote_addr ${LIMIT_KEY} {
+    "~^::(?<limit_p>[0-9a-f]+:[0-9a-f]+)(?::[0-9a-f]+){4}$" 0:0:$limit_p;
+    "~^::(?<limit_p>[0-9a-f]+)(?::[0-9a-f]+){4}$" 0:0:0:$limit_p;
+    "~^(?<limit_p>[0-9a-f]+)::(?<limit_q>[0-9a-f]+)(?::[0-9a-f]+){4}$" $limit_p:0:0:$limit_q;
+    "~^(?<limit_p>[0-9a-f]+:[0-9a-f]+:[0-9a-f]+:[0-9a-f]+):" $limit_p;
+    "~^(?<limit_p>[0-9a-f]+:[0-9a-f]+:[0-9a-f]+)::" $limit_p:0;
+    "~^(?<limit_p>[0-9a-f]+:[0-9a-f]+)::" $limit_p:0:0;
+    "~^(?<limit_p>[0-9a-f]+)::" $limit_p:0:0:0;
+    "~^::" 0:0:0:0;
+    default $remote_addr;
+}
+
+limit_req_zone ${LIMIT_KEY} zone=${RATE_LIMIT_ZONE}:${size} rate=${rate};
+limit_conn_zone ${LIMIT_KEY} zone=${CONN_ADDRESS_ZONE}:${conn_size};
+limit_conn_zone $server_name zone=${CONN_TOTAL_ZONE}:1m;
+`;
+}
+
+/** Options for `limit_conn_directives`, and the connection caps `nginx_site_core` takes. */
+export interface LimitConnOptions {
+	/**
+	 * The connections one client address (`LIMIT_KEY`) may hold at once in the proxied
+	 * locations. Defaults to `200`, room for many people behind one NAT address, each
+	 * with a WebSocket and the calls in flight.
+	 */
+	conn_per_address?: number;
+	/**
+	 * The connections every client together may hold at once in the proxied locations,
+	 * a bound on what reaches the backend. Defaults to `512`. `/ready` shares it, so
+	 * while the site is at the cap a deploy's health gate reads 429 and rolls back.
+	 */
+	conn_total?: number;
+}
+
+/**
+ * The `limit_conn` lines for a proxied location, no indent: the per-address and total
+ * caps on the zones `limit_zones` defines. `nginx_site_core` writes them in `/api`,
+ * `/health`, and `/ready`; an `extra_locations` block that proxies to the backend
+ * repeats them with the site's values. nginx counts a connection while a request on it is
+ * in progress, so a WebSocket counts for as long as it is open and each HTTP/2 stream
+ * counts apart; an idle keepalive connection or one still in its TLS handshake does
+ * not, which leaves those to the timeouts `debian_nginx_conf` / `alpine_nginx_conf` set.
+ * Past a cap nginx answers 429 (`limit_conn_status`, set server-wide by the site).
+ *
+ * @returns the two directives.
+ * @throws Error if a cap is not a whole number of at least 1, or `conn_per_address`
+ * exceeds `conn_total`
+ */
+export function limit_conn_directives(options?: LimitConnOptions): Array<string> {
+	const { conn_per_address = 200, conn_total = 512 } = options ?? {};
+	for (const [field, value] of [
+		['conn_per_address', conn_per_address],
+		['conn_total', conn_total]
+	] as const) {
+		if (!Number.isSafeInteger(value) || value < 1) {
+			throw new Error(
+				`limit_conn_directives: ${field} ${value} must be a whole number of at least 1`
+			);
+		}
+	}
+	if (conn_per_address > conn_total) {
+		throw new Error(
+			`limit_conn_directives: conn_per_address ${conn_per_address} exceeds conn_total ${conn_total}, which then caps every address first`
+		);
+	}
+	return [
+		`limit_conn ${CONN_ADDRESS_ZONE} ${conn_per_address};`,
+		`limit_conn ${CONN_TOTAL_ZONE} ${conn_total};`
+	];
 }
 
 /**
@@ -223,7 +360,7 @@ export function rate_limit_zone(options?: RateLimitZoneOptions): string {
  * `alpine_nginx_spa_site`) — the portable, distro-agnostic inputs. The
  * `ssl_snippet_path` is supplied by the wrapper, not here.
  */
-export interface NginxSpaSiteOptions {
+export interface NginxSpaSiteOptions extends LimitConnOptions {
 	/**
 	 * The site's host name, `{{domain}}`'s value — typically a reference,
 	 * `zap.env('DEPLOY_DOMAIN')`. Held to `hostname` once it resolves.
@@ -734,9 +871,9 @@ function ssl_params_lines(
  * server-level `client_max_body_size`,
  * the document `root`, the security-header set with `hsts` and the CSP (repeated in the
  * `/_app` and `location /` blocks, which set headers of their own and so inherit
- * none; the proxied locations inherit it), a rate-limited `/api` reverse
+ * none; the proxied locations inherit it), a rate- and connection-limited `/api` reverse
  * proxy (with WebSocket upgrade headers + `Authorization` forward + timeouts),
- * a rate-limited `/health`, the `/ready` readiness check (what a `zap deploy` health gate polls),
+ * a limited `/health`, the limited `/ready` readiness check (what a `zap deploy` health gate polls),
  * the immutable `/_app` static block, any `extra_locations`, an
  * optional `error_page 404`, and the SPA catch-all `location /` (no-cache +
  * the `try_files` fallback) — plus the
@@ -783,6 +920,8 @@ export function nginx_site_core(options: NginxSiteCoreOptions): NginxSiteContent
 		client_max_body_size,
 		client_max_body_size_comment,
 		api_burst = 50,
+		conn_per_address,
+		conn_total,
 		spa_try_files = '$uri $uri/index.html /200.html',
 		error_page_404,
 		extra_locations,
@@ -813,6 +952,10 @@ export function nginx_site_core(options: NginxSiteCoreOptions): NginxSiteContent
 	if (!Number.isSafeInteger(api_burst) || api_burst < 0) {
 		throw new Error(`nginx_site_core: api_burst ${api_burst} must be a whole number`);
 	}
+
+	const limit_conn_lines = limit_conn_directives({ conn_per_address, conn_total })
+		.map((directive) => `        ${directive}`)
+		.join('\n');
 
 	// HTTP/2 as a `listen` parameter on both sockets, not the `http2 on;`
 	// directive — see the `http2` option's docs for why the older spelling is
@@ -908,8 +1051,10 @@ ${ssl_include}
     # being asked to slow down, not told the server is unavailable: 429 is the
     # status clients back off on, and it keeps rate limiting out of the 5xx
     # bucket that uptime monitoring reads as an outage. Set server-level so
-    # every limit_req below inherits it.
+    # every limit_req below inherits it. The connection caps answer the same
+    # way: past one, the client is asked to come back.
     limit_req_status 429;
+    limit_conn_status 429;
 ${client_max_body_size_block}
     root ${root};
 
@@ -924,6 +1069,9 @@ ${security_headers('    ', hsts, csp)}
         # for the whole prefix: tighter per-route limits (on a login, say) are
         # the backend's to enforce.
         limit_req zone=${RATE_LIMIT_ZONE} burst=${api_burst} nodelay;
+        # Connections held at once, per address and for the whole site; a
+        # WebSocket counts for as long as it is open.
+${limit_conn_lines}
 
         proxy_pass http://127.0.0.1:{{port}};
         proxy_http_version 1.1;
@@ -952,6 +1100,7 @@ ${security_headers('    ', hsts, csp)}
         # A probe carries no body. Pages probe it beside their /api calls, which
         # share the per-address bucket, so it takes /api's burst.
         limit_req zone=${RATE_LIMIT_ZONE} burst=${api_burst} nodelay;
+${limit_conn_lines}
         client_max_body_size 1k;
 
         proxy_pass http://127.0.0.1:{{port}};
@@ -969,6 +1118,7 @@ ${security_headers('    ', hsts, csp)}
     # 404ing at nginx.
     location = /ready {
         limit_req zone=${RATE_LIMIT_ZONE} burst=5 nodelay;
+${limit_conn_lines}
         client_max_body_size 1k;
         proxy_pass http://127.0.0.1:{{port}};
         proxy_http_version 1.1;
@@ -1059,10 +1209,140 @@ const assert_redirect_placeholders_own = (
 
 /**
  * The main nginx config, the same path on Debian and Alpine: the package installs it, so
- * the stock default site can only be there to remove once it is. The recipe assumes the
+ * the stock default site can only be there to remove once it is, and `debian_nginx_conf`
+ * / `alpine_nginx_conf` give the content a config writes over it. The recipes assume the
  * distro package's `/etc/nginx` layout.
  */
-const NGINX_CONF_PATH = '/etc/nginx/nginx.conf';
+export const NGINX_CONF_PATH = '/etc/nginx/nginx.conf';
+
+/** Options for `debian_nginx_conf` / `alpine_nginx_conf`: the limits zap sets in `nginx.conf`. */
+export interface NginxConfOptions {
+	/**
+	 * `worker_connections`, per worker: every connection the worker holds counts, a
+	 * client's and the one a proxied request opens to the backend alike. Defaults to
+	 * `4096`.
+	 */
+	worker_connections?: number;
+	/**
+	 * `worker_rlimit_nofile`, the open-file limit the master sets for its workers, so
+	 * the service manager's soft limit (1024 under systemd) doesn't bound them. At
+	 * least twice `worker_connections`. Defaults to `8192`.
+	 */
+	worker_rlimit_nofile?: number;
+	/**
+	 * `client_header_timeout`: how long a client may take to send a request's
+	 * headers, the hold a slow-header client gets on a connection. Defaults to `'10s'`.
+	 */
+	client_header_timeout?: string;
+	/**
+	 * `client_body_timeout`: the longest gap between two reads of a request body, not
+	 * a bound on the whole body. Defaults to `'20s'`.
+	 */
+	client_body_timeout?: string;
+	/**
+	 * `send_timeout`: the longest gap between two writes of a response to the client.
+	 * Defaults to `'20s'`.
+	 */
+	send_timeout?: string;
+	/**
+	 * `keepalive_timeout`: how long an idle connection stays open, HTTP/2 included.
+	 * Defaults to `'30s'`.
+	 */
+	keepalive_timeout?: string;
+}
+
+/** The distro-specific lines of `nginx.conf`, given by the wrappers. */
+export interface NginxConfCoreOptions extends NginxConfOptions {
+	/** The main-context lines before `events`, no indent, no trailing newline. */
+	main: string;
+	/**
+	 * The http-context lines the distro's own `nginx.conf` carries, at the http-block
+	 * indent, no trailing newline.
+	 */
+	http: string;
+	/** The http-context `include` lines that close the block, at its indent. */
+	http_includes: string;
+}
+
+/** What an nginx time must be: a whole number with an optional `ms`, `s`, `m`, or `h`. */
+const NGINX_TIME = /^[1-9][0-9]*(?:ms|s|m|h)?$/;
+
+/**
+ * Build `nginx.conf`, the neutral core of `debian_nginx_conf` / `alpine_nginx_conf`: the
+ * distro's lines with the worker limits and the client timeouts set, plus
+ * `reset_timedout_connection on`, which frees a timed-out connection's memory at once
+ * instead of lingering on it. The timeouts sit in the http block, so they reach every
+ * server, the catch-all included, and the header phase that `limit_conn` doesn't count.
+ *
+ * @returns the file's text, terminated by a trailing newline.
+ * @throws Error if a count is not a whole number of at least 1, if `worker_rlimit_nofile`
+ * is less than twice `worker_connections`, or if a timeout is not an nginx time
+ */
+export function nginx_conf_core(options: NginxConfCoreOptions): string {
+	const {
+		main,
+		http,
+		http_includes,
+		worker_connections = 4096,
+		worker_rlimit_nofile = 8192,
+		client_header_timeout = '10s',
+		client_body_timeout = '20s',
+		send_timeout = '20s',
+		keepalive_timeout = '30s'
+	} = options;
+	for (const [field, value] of [
+		['worker_connections', worker_connections],
+		['worker_rlimit_nofile', worker_rlimit_nofile]
+	] as const) {
+		if (!Number.isSafeInteger(value) || value < 1) {
+			throw new Error(`nginx_conf_core: ${field} ${value} must be a whole number of at least 1`);
+		}
+	}
+	if (worker_rlimit_nofile < worker_connections * 2) {
+		throw new Error(
+			`nginx_conf_core: worker_rlimit_nofile ${worker_rlimit_nofile} is less than twice worker_connections ${worker_connections}, and a proxied request holds two descriptors`
+		);
+	}
+	for (const [field, value] of [
+		['client_header_timeout', client_header_timeout],
+		['client_body_timeout', client_body_timeout],
+		['send_timeout', send_timeout],
+		['keepalive_timeout', keepalive_timeout]
+	] as const) {
+		if (!NGINX_TIME.test(value)) {
+			throw new Error(
+				`nginx_conf_core: ${field} ${JSON.stringify(value)} must be a whole number with an optional \`ms\`, \`s\`, \`m\`, or \`h\`, such as \`20s\``
+			);
+		}
+	}
+
+	return `# Written by zap over the package's nginx.conf.
+${main}
+# Workers raise their own open-file limit past the service manager's soft
+# one; every connection a worker holds takes a descriptor, and a proxied
+# request two.
+worker_rlimit_nofile ${worker_rlimit_nofile};
+
+events {
+    worker_connections ${worker_connections};
+}
+
+http {
+${http}
+
+    # Client timeouts: the hold a slow client gets on a connection. The body
+    # and send timeouts bound the gap between two reads or writes, not the
+    # whole transfer.
+    client_header_timeout ${client_header_timeout};
+    client_body_timeout ${client_body_timeout};
+    send_timeout ${send_timeout};
+    keepalive_timeout ${keepalive_timeout};
+    reset_timedout_connection on;
+
+${http_includes}
+}
+`;
+}
 
 /** Options for `nginx_remove_default_core`. */
 export interface NginxRemoveDefaultCoreOptions {
