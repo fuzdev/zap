@@ -523,7 +523,7 @@ mod tests {
     /// An empty graph of a project at `/test`.
     fn graph() -> GraphDump {
         GraphDump {
-            graph_version: 2,
+            graph_version: 3,
             roots: vec!["project:zap.ts".to_owned()],
             modules: Vec::new(),
             consulted: Vec::new(),

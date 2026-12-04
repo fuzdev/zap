@@ -362,20 +362,20 @@ const GRO_SAYS: &[(&str, &str)] = &[
     ("process.uptime()", "process is not defined"),
     (
         "crypto.getRandomValues(new Uint8Array(4))",
-        "crypto is not defined",
+        "crypto.getRandomValues is not a function",
     ),
     (
         "Object.getPrototypeOf(crypto).getRandomValues.call(crypto, new Uint8Array(4))",
-        "crypto is not defined",
+        "Cannot read properties of undefined (reading 'call')",
     ),
-    ("crypto.randomUUID()", "crypto is not defined"),
+    ("crypto.randomUUID()", "crypto.randomUUID is not a function"),
     (
         "Crypto.prototype.randomUUID.call(crypto)",
         "Crypto is not defined",
     ),
     (
         "crypto.subtle.generateKey({name: 'AES-GCM', length: 128}, true, ['encrypt'])",
-        "crypto is not defined",
+        "crypto.subtle.generateKey is not a function",
     ),
     (
         "URL.createObjectURL(new Blob(['x']))",
