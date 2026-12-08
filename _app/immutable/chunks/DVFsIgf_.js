@@ -1,4 +1,4 @@
-import{K as e,Q as ee,Y as te,Z as t,et as n,ht as r,j as i,k as ne,l as a,lt as o,m as s,mt as c,q as re,ut as l}from"./qzjbwbTS.js";import{t as ie}from"./hWJyV7ZK.js";import{t as u}from"./Bk6YI9cY.js";import{t as d}from"./Bxb5ARkv.js";import{n as f}from"./D7P638yv.js";import{t as ae}from"./CBF1pNwD.js";import"./CMLJYHjj.js";var oe=i(`<p>Reusable config fragments shipped with Zap: the standard pieces of a hardened
+import{K as e,Q as ee,Y as te,Z as t,et as n,ht as r,j as i,k as ne,l as a,lt as o,m as s,mt as c,q as re,ut as l}from"./qzjbwbTS.js";import{t as u}from"./hWJyV7ZK.js";import{t as ie}from"./Bk6YI9cY.js";import{t as d}from"./Bxb5ARkv.js";import{n as f}from"./D7P638yv.js";import{t as ae}from"./CBF1pNwD.js";import"./CMLJYHjj.js";var oe=i(`<p>Reusable config fragments shipped with Zap: the standard pieces of a hardened
 Linux server, so a config imports them instead of pasting an nginx block or a
 systemd unit that drifts from the next one. Each is a <strong>pure function</strong> or a
 constant (no I/O; it runs inside the config sandbox) that gives a string to put
@@ -20,7 +20,8 @@ plain), sets the security headers and the CSP, rate-limits <code>/api</code>, <c
 client's address in <code>X-Forwarded-For</code>. The rest is the backend's:
 authentication, tighter per-route limits (on a login, say), refusing a
 credential where it shouldn't be used, and trusting <code>X-Forwarded-For</code> only from
-the loopback hop. An app with other routes adds them through <code>extra_locations</code>.</p><p><code>hsts</code> sets the <code>Strict-Transport-Security</code> header, the redirect server's
+the loopback hop. An app with other routes adds them through <code>extra_locations</code>,
+headers its HTML alone needs through <code>spa_headers</code> (a <code>Vary</code> <code>map</code>) through <code>http_directives</code> <code>nginx -t</code> checks them with what reads them.</p><p><code>hsts</code> sets the <code>Strict-Transport-Security</code> header, the redirect server's
 included: by default <code>max-age</code> a year and no <code>includeSubDomains</code> <code></code> holds every name under the domain to HTTPS in a
 browser that has seen it, so a subdomain served over HTTP alone stops loading
 there; set it only when every name under the domain serves HTTPS. <code></code> <code>false</code> sends no header. A block of
@@ -28,8 +29,9 @@ your own with its own <code>add_header</code> <code></code>, the same <code>hsts
 it takes no default, so a block can't send a different policy than the site's.</p><p>The site references zones only the <code>limit_zones</code> file defines, so write that file
 (under <code>conf.d/</code> on Debian, <code>http.d/</code> <code>NGINX_VALIDATE</code> as its <code>validate</code>: a site written first fails <code>nginx -t</code> <code>debian_nginx_conf</code> / <code>alpine_nginx_conf</code>: the stock <code>worker_connections</code> </p><p>Every value the recipe interpolates as text is refused when it could change the
 config's structure: <code>root</code>, <code>acme_webroot</code>, <code>spa_try_files</code> <code>error_page_404</code> hold no <code>;</code>, <code></code>, <code></code>, quote, <code>#</code>, <code>\\</code>, tab, line break, or NUL
-(and the first two no blank), <code>client_max_body_size</code> is a size such as <code>4m</code> <code>api_burst</code> a whole number, a literal <code>redirect_domains</code> <code>client_max_body_size_comment</code> one line. <code>extra_locations</code> is nginx config by
-design and goes in as written.</p><h2>Writing your own</h2><p> <code>env_ref('NAME')</code> from <code>@fuzdev/zap/env_ref.ts</code> <code>zap.env('NAME')</code> does. A value a caller passes in may be a reference too, so a
+(and the first two no blank), <code>client_max_body_size</code> is a size such as <code>4m</code> <code>api_burst</code> a whole number, a literal <code>redirect_domains</code> <code>client_max_body_size_comment</code> one line. A <code>spa_headers</code> name is a header
+token other than one <code>location /</code> sets itself (<code>Cache-Control</code> and the security
+set) or an earlier entry names, and its value holds what <code>csp</code> may. <code>extra_locations</code> and <code>http_directives</code> <code>http_directives</code> <code>server</code> or <code>location</code> block is refused.</p><h2>Writing your own</h2><p> <code>env_ref('NAME')</code> from <code>@fuzdev/zap/env_ref.ts</code> <code>zap.env('NAME')</code> does. A value a caller passes in may be a reference too, so a
 recipe splices values into strings and never inspects them beyond whether one
 carries a reference (<code>carries_reference</code>, beside <code>env_ref</code>): one that validates
 or slices an option fails on a reference. A value that ends up in a <code>file</code>'s
@@ -114,63 +116,68 @@ double quotes, backslash escapes or a continued line, or let a quoted value span
 lines. A carriage return anywhere refuses its line.</p><h2>Recipes for fuz_app servers</h2><p><code>fuz_app_env_base</code>, <code>fuz_app_trusted_proxies</code>, and <code>fuz_app_bootstrap_token</code> <a target="_blank" rel="noopener">fuz_app</a>:
 its environment layout and its first-admin bootstrap. Everything else on this page
 is generic: an nginx site serving a static build with an <code>/api</code> proxy, a
-hardened service, a firewall that allows SSH, 80, and 443.</p>`,1);function p(i,p){l(p,!0);let m=f(`recipes`);s(`9yri1g`,ee=>{e(()=>{te.title=`Recipes — zap`})}),d(i,{get tome(){return m},children:(e,te)=>{u(e,{children:(e,te)=>{var i=oe(),o=n(ee(i));ae(o,{lang:`ts`,dangerous_raw_html:`<span class="token_special_keyword">import</span> <span class="token_punctuation">{</span>hardened_systemd_unit<span class="token_punctuation">}</span> <span class="token_special_keyword">from</span> <span class="token_string">'@fuzdev/zap/recipe_debian_systemd.ts'</span><span class="token_punctuation">;</span>
+hardened service, a firewall that allows SSH, 80, and 443.</p>`,1);function p(i,p){l(p,!0);let m=f(`recipes`);s(`9yri1g`,ee=>{e(()=>{te.title=`Recipes — zap`})}),d(i,{get tome(){return m},children:(e,te)=>{ie(e,{children:(e,te)=>{var i=oe(),o=n(ee(i));ae(o,{lang:`ts`,dangerous_raw_html:`<span class="token_special_keyword">import</span> <span class="token_punctuation">{</span>hardened_systemd_unit<span class="token_punctuation">}</span> <span class="token_special_keyword">from</span> <span class="token_string">'@fuzdev/zap/recipe_debian_systemd.ts'</span><span class="token_punctuation">;</span>
 <span class="token_special_keyword">import</span> <span class="token_punctuation">{</span>debian_web_firewall<span class="token_punctuation">}</span> <span class="token_special_keyword">from</span> <span class="token_string">'@fuzdev/zap/recipe_debian_firewall.ts'</span><span class="token_punctuation">;</span>
 
 zap<span class="token_punctuation">.</span><span class="token_function">file</span><span class="token_punctuation">({</span>id<span class="token_operator">:</span> <span class="token_string">'unit'</span><span class="token_punctuation">,</span> path<span class="token_operator">:</span> <span class="token_string">'/etc/systemd/system/app.service'</span><span class="token_punctuation">,</span> content<span class="token_operator">:</span> <span class="token_punctuation">{</span>type<span class="token_operator">:</span> <span class="token_string">'inline'</span><span class="token_punctuation">,</span> content<span class="token_operator">:</span> <span class="token_function">hardened_systemd_unit</span><span class="token_punctuation">({</span>…<span class="token_punctuation">})}});</span>
 zap<span class="token_punctuation">.</span><span class="token_function">firewall</span><span class="token_punctuation">({</span>id<span class="token_operator">:</span> <span class="token_string">'fw'</span><span class="token_punctuation">,</span> <span class="token_operator">...</span><span class="token_function">debian_web_firewall</span><span class="token_punctuation">()});</span>`});var s=n(o),l=t(s);l.nodeValue=`Import each by its full module path. Resolving the imports:
-`;var u=n(l);c(),r(s);var d=n(s),f=n(t(d),2);f.nodeValue=` (a string, or the
+`;var ie=n(l);c(),r(s);var d=n(s),f=n(t(d),2);f.nodeValue=` (a string, or the
 `;var p=n(f,12);p.nodeValue=`
 or the nginx catch-all, returns one such subset per resource, each spread into
 its own call. The small helpers beside the recipes take their values directly:
 `;var m=n(p,4);m.nodeValue=` recognizes one,
 `;var se=n(m,8);se.nodeValue=`,
 `,c(4),r(d);var h=n(d);a(h,`id`,`host-families`);var g=n(h),ce=n(t(g),8);ce.nodeValue=`,
-`,c(4),r(g);var _=n(g);a(_,`id`,`neutral`);var v=n(_),le=n(t(v)),y=t(le),ue=n(t(y),2),de=n(t(ue));a(de,`href`,`#the-nginx-site`);var fe=n(de,18);fe.textContent=`{{domain}}`;var pe=n(fe,2);pe.textContent=`www.{{domain}}`,c(8),r(ue),r(y);var b=n(y,16),me=n(t(b),2),he=n(t(me),5);a(he,`href`,`#design-rules`),r(me),r(b);var x=n(b,2),ge=n(t(x),2),_e=n(t(ge),17);a(_e,`href`,`#the-certbot-dns-preflight`),c(7),r(ge),r(x);var S=n(x,5),C=n(t(S),2),ve=n(t(C),5);ve.textContent=`{path, values}`,c(),r(C),r(S),c(3),r(le),r(v);var w=n(v);a(w,`id`,`debian-and-ubuntu-apt-systemd-ufw`);var T=n(w,2);a(T,`id`,`alpine-apk-openrc-nftables`);var E=n(T,2);a(E,`id`,`the-nginx-site`);var D=n(E),ye=n(t(D),4);ye.nodeValue=`, over
-`,c(2),r(D);var O=n(D),k=n(t(O)),be=n(t(k),4);be.nodeValue=` (HTTP and WebSocket),
-`,c(6),r(k),r(O);var A=n(O),xe=n(t(A),4);xe.nodeValue=`, and
-`,c(10),r(A);var j=n(A),M=n(t(j),7);M.nodeValue=`.
-`;var N=n(M);N.textContent=`{include_subdomains: true}`;var P=n(N,2);P.textContent=`{max_age: 0}`;var F=n(P);F.nodeValue=`
-is how a browser forgets the policy, and `;var I=n(F,4);I.nodeValue=` repeats the set with
-`;var Se=n(I);Se.textContent=`site_security_header_directives({csp, hsts})`,c(3),r(j);var L=n(j),R=n(t(L),6);R.nodeValue=` on Alpine) before the site, each with
-`;var Ce=n(R,6);Ce.nodeValue=` and
+`,c(4),r(g);var le=n(g);a(le,`id`,`neutral`);var _=n(le),ue=n(t(_)),v=t(ue),de=n(t(v),2),fe=n(t(de));a(fe,`href`,`#the-nginx-site`);var pe=n(fe,18);pe.textContent=`{{domain}}`;var me=n(pe,2);me.textContent=`www.{{domain}}`,c(8),r(de),r(v);var y=n(v,16),he=n(t(y),2),ge=n(t(he),5);a(ge,`href`,`#design-rules`),r(he),r(y);var b=n(y,2),_e=n(t(b),2),ve=n(t(_e),17);a(ve,`href`,`#the-certbot-dns-preflight`),c(7),r(_e),r(b);var x=n(b,5),S=n(t(x),2),ye=n(t(S),5);ye.textContent=`{path, values}`,c(),r(S),r(x),c(3),r(ue),r(_);var C=n(_);a(C,`id`,`debian-and-ubuntu-apt-systemd-ufw`);var w=n(C,2);a(w,`id`,`alpine-apk-openrc-nftables`);var T=n(w,2);a(T,`id`,`the-nginx-site`);var E=n(T),be=n(t(E),4);be.nodeValue=`, over
+`,c(2),r(E);var D=n(E),O=n(t(D)),xe=n(t(O),4);xe.nodeValue=` (HTTP and WebSocket),
+`,c(6),r(O),r(D);var k=n(D),A=n(t(k),4);A.nodeValue=`, and
+`;var j=n(A,14);j.nodeValue=` on a site serving one
+URL in several languages), and http-context directives its locations read (a
+`;var Se=n(j,4);Se.nodeValue=`, written at the top of the site's own file so
+`,c(2),r(k);var M=n(k),N=n(t(M),7);N.nodeValue=`.
+`;var P=n(N);P.textContent=`{include_subdomains: true}`;var F=n(P,2);F.textContent=`{max_age: 0}`;var I=n(F);I.nodeValue=`
+is how a browser forgets the policy, and `;var L=n(I,4);L.nodeValue=` repeats the set with
+`;var Ce=n(L);Ce.textContent=`site_security_header_directives({csp, hsts})`,c(3),r(M);var R=n(M),we=n(t(R),6);we.nodeValue=` on Alpine) before the site, each with
+`;var z=n(we,6);z.nodeValue=` and
 is rolled back. The connection caps assume the worker limits of
-`;var we=n(Ce,6);we.nodeValue=`
+`;var Te=n(z,6);Te.nodeValue=`
 (768 on Debian, 1024 on Alpine) is below what 512 proxied connections hold,
-two each.`,r(L);var z=n(L),Te=n(t(z),6);Te.nodeValue=`, and
-`;var Ee=n(Te,5);Ee.textContent=`{`;var B=n(Ee,2);B.textContent=`}`;var De=n(B,9);De.nodeValue=`,
-`;var Oe=n(De,4);Oe.nodeValue=` entry a host name, and
-`,c(4),r(z);var ke=n(z);a(ke,`id`,`writing-your-own`);var V=n(ke),Ae=t(V);Ae.nodeValue=`A recipe is an ordinary pure function, so a config can define its own. One that
+two each.`,r(R);var B=n(R),Ee=n(t(B),6);Ee.nodeValue=`, and
+`;var De=n(Ee,5);De.textContent=`{`;var Oe=n(De,2);Oe.textContent=`}`;var ke=n(Oe,9);ke.nodeValue=`,
+`;var Ae=n(ke,4);Ae.nodeValue=` entry a host name, and
+`;var je=n(Ae,14);je.nodeValue=`
+are nginx config by design and go in as written, but `;var Me=n(je,2);Me.nodeValue=` holding a
+`,c(4),r(B);var Ne=n(B);a(Ne,`id`,`writing-your-own`);var V=n(Ne),Pe=t(V);Pe.nodeValue=`A recipe is an ordinary pure function, so a config can define its own. One that
 needs a reference of its own (a default domain, say) makes it with
-`;var je=n(Ae,4);je.nodeValue=`, which returns what
-`;var Me=n(je,9);Me.textContent=`{{placeholder}}`,c(7),r(V);var Ne=n(V);a(Ne,`id`,`design-rules`);var H=n(Ne,2),U=t(H),Pe=n(t(U),3);Pe.nodeValue=`
-defines it and `;var Fe=n(Pe,2);Fe.nodeValue=` references it through one exported constant,
-`;var Ie=n(Fe,4);Ie.nodeValue=`,
-`;var Le=n(Ie,6);Le.nodeValue=` each take
-`;var Re=n(Le,4);Re.nodeValue=`), so one object spreads into all three:
-`;var ze=n(Re);ze.textContent=`const ssh = {ssh_port: 2222}`,c(3),r(U);var W=n(U),Be=n(t(W),6);a(Be,`href`,`#neutral`);var Ve=n(Be,5);Ve.nodeValue=` and
-`,c(2),r(W);var G=n(W),He=n(t(G));He.nodeValue=` A one-verb or one-path difference shares a
-`;var Ue=n(He,8);Ue.nodeValue=`,
-`,c(4),r(G);var K=n(G,2),We=n(t(K),3);We.nodeValue=`
-(`;var Ge=n(We,8);Ge.nodeValue=` and, on Alpine, the init script's reader, so
-`,c(6),r(K);var q=n(K),Ke=n(t(q),4);Ke.textContent=`'{{cookie_keys}}'`;var qe=n(Ke,4);qe.textContent=`}`;var Je=n(qe,3);Je.nodeValue=`
+`;var Fe=n(Pe,4);Fe.nodeValue=`, which returns what
+`;var Ie=n(Fe,9);Ie.textContent=`{{placeholder}}`,c(7),r(V);var Le=n(V);a(Le,`id`,`design-rules`);var H=n(Le,2),U=t(H),Re=n(t(U),3);Re.nodeValue=`
+defines it and `;var ze=n(Re,2);ze.nodeValue=` references it through one exported constant,
+`;var Be=n(ze,4);Be.nodeValue=`,
+`;var Ve=n(Be,6);Ve.nodeValue=` each take
+`;var He=n(Ve,4);He.nodeValue=`), so one object spreads into all three:
+`;var Ue=n(He);Ue.textContent=`const ssh = {ssh_port: 2222}`,c(3),r(U);var W=n(U),We=n(t(W),6);a(We,`href`,`#neutral`);var Ge=n(We,5);Ge.nodeValue=` and
+`,c(2),r(W);var G=n(W),Ke=n(t(G));Ke.nodeValue=` A one-verb or one-path difference shares a
+`;var qe=n(Ke,8);qe.nodeValue=`,
+`,c(4),r(G);var K=n(G,2),Je=n(t(K),3);Je.nodeValue=`
+(`;var Ye=n(Je,8);Ye.nodeValue=` and, on Alpine, the init script's reader, so
+`,c(6),r(K);var q=n(K),Xe=n(t(q),4);Xe.textContent=`'{{cookie_keys}}'`;var Ze=n(Xe,4);Ze.textContent=`}`;var Qe=n(Ze,3);Qe.nodeValue=`
 content, each variable with the kind of the place it lands
-(`;var Ye=n(Je);c(15),r(q);var Xe=n(q),Ze=n(t(Xe),11);Ze.nodeValue=` in
-`,c(2),r(Xe),r(H);var Qe=n(H);a(Qe,`id`,`the-certbot-dns-preflight`);var J=n(Qe,2),Y=t(J),$e=n(t(Y),8);$e.nodeValue=`
+(`;var $e=n(Qe);c(15),r(q);var et=n(q),tt=n(t(et),11);tt.nodeValue=` in
+`,c(2),r(et),r(H);var nt=n(H);a(nt,`id`,`the-certbot-dns-preflight`);var J=n(nt,2),Y=t(J),rt=n(t(Y),8);rt.nodeValue=`
 can't resolve refuses, and so do lookups that print no address and any
 address either prints outside the expected set: the CA validates whichever A
-or AAAA it picks, so an undeclared AAAA refuses too.`,r(Y);var et=n(Y),tt=n(t(et),4);tt.nodeValue=`: on a host with IPv6
+or AAAA it picks, so an undeclared AAAA refuses too.`,r(Y);var it=n(Y),at=n(t(it),4);at.nodeValue=`: on a host with IPv6
 disabled, glibc and musl both leave the AAAA records out of it, and
-`,c(2),r(et),c(3),r(J);var nt=n(J);ae(nt,{lang:null,content:`certbot DNS preflight: example.org resolves to 2001:db8::7, outside the expected addresses (203.0.113.7); the CA validates whichever address it picks, so point every A/AAAA record of the name at this host, or add the address to expected_addresses if it belongs to this host
+`,c(2),r(it),c(3),r(J);var ot=n(J);ae(ot,{lang:null,content:`certbot DNS preflight: example.org resolves to 2001:db8::7, outside the expected addresses (203.0.113.7); the CA validates whichever address it picks, so point every A/AAAA record of the name at this host, or add the address to expected_addresses if it belongs to this host
 certbot DNS preflight: www.example.org does not resolve on the target (getent ahosts exit 2); point its A/AAAA records at the expected addresses (203.0.113.7) before certbot runs
-certbot DNS preflight: refused; nothing was run`});var X=n(nt),rt=n(t(X),6);rt.nodeValue=`
+certbot DNS preflight: refused; nothing was run`});var X=n(ot),st=n(t(X),6);st.nodeValue=`
 first, so a name the host maps to a loopback address there refuses, among them
-the `,c(4),r(X);var Z=n(X),it=n(t(Z),2);it.nodeValue=` passes, so changing its
-`,c(2),r(Z);var at=n(Z);a(at,`id`,`env-files-under-openrc`);var Q=n(at),ot=n(t(Q),2);ot.nodeValue=`, and the init script runs as root, so
-`;var st=n(ot,12);st.nodeValue=`
-(`;var ct=n(st,8);ct.nodeValue=`s the command. Nothing in the file is run
+the `,c(4),r(X);var Z=n(X),ct=n(t(Z),2);ct.nodeValue=` passes, so changing its
+`,c(2),r(Z);var lt=n(Z);a(lt,`id`,`env-files-under-openrc`);var Q=n(lt),ut=n(t(Q),2);ut.nodeValue=`, and the init script runs as root, so
+`;var dt=n(ut,12);dt.nodeValue=`
+(`;var ft=n(dt,8);ft.nodeValue=`s the command. Nothing in the file is run
 or expanded, root never parses it, and nothing in it reaches root's environment.
 The file must be readable by the service user: one it can't read (a root-owned
-`;var lt=n(ct,4);lt.nodeValue=` and
-`,c(2),r(Q);var ut=n(Q,4);a(ut,`id`,`recipes-for-fuz_app-servers`);var dt=n(ut),$=n(t(dt),5);$.nodeValue=`
-are specific to servers built on `;var ft=n($);a(ft,`href`,`https://github.com/fuzdev/fuz_app`),c(3),r(dt),re((e,ee)=>{a(u,`href`,e),a(Ye,`href`,ee)},[()=>ie(`docs/install#types-and-recipes-for-your-config`),()=>ie(`docs/resources#file`)]),ne(e,i)},$$slots:{default:!0}})},$$slots:{default:!0}}),o()}export{p as t};
+`;var pt=n(ft,4);pt.nodeValue=` and
+`,c(2),r(Q);var mt=n(Q,4);a(mt,`id`,`recipes-for-fuz_app-servers`);var ht=n(mt),$=n(t(ht),5);$.nodeValue=`
+are specific to servers built on `;var gt=n($);a(gt,`href`,`https://github.com/fuzdev/fuz_app`),c(3),r(ht),re((e,ee)=>{a(ie,`href`,e),a($e,`href`,ee)},[()=>u(`docs/install#types-and-recipes-for-your-config`),()=>u(`docs/resources#file`)]),ne(e,i)},$$slots:{default:!0}})},$$slots:{default:!0}}),o()}export{p as t};

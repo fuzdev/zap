@@ -24,6 +24,8 @@ the rule as missing, and a file <code>grep</code> can't read holds.</li><li>The 
 substring, so <code>allow 80</code> is not satisfied by an <code>8080/tcp</code> line, and a
 default-policy flip made out of band drifts.</li><li><strong>ufw</strong>: a rule counts only as the row <code>ufw allow</code> <code>ALLOW</code> from <code>Anywhere</code>, matched on its parsed <code>To</code> <code>ufw status verbose</code> (<code>verbose</code> for the <code>Default:</code> line). A named profile
 matches either its bare name or the verbose <code>&lt;ports>/&lt;proto> (&lt;name>)</code> <code>Nginx Full</code> <code>ufw deny 22/tcp</code>, an outbound allow, or an allow from one address drifts.
+A port range matches only its own <code>&lt;from>:&lt;to>/&lt;proto></code> row, so an allow
+for one port inside it doesn't satisfy it.
 The status is read in the <code>C</code> locale so its prose parses the same whatever
 the operator's locale. A status with no readable <code>Default:</code> line holds, and
 does not read the policies as converged.</li><li><strong>nftables</strong>: the read is <code>nft list table inet filter</code>. A rule counts only
@@ -284,7 +286,7 @@ itself and not only the shell that started it.`,r(De),r(Te),r(C);var T=n(C),ke=n
 `;var je=n(Ae,6);je.nodeValue=` column in
 `;var Me=n(je,8);Me.nodeValue=`
 rendering, multi-word names like `;var Ne=n(Me,2);Ne.nodeValue=` included. So an out-of-band
-`,s(6),r(E);var Pe=n(E),Fe=n(t(Pe),11);Fe.nodeValue=`). So
+`,s(8),r(E);var Pe=n(E),Fe=n(t(Pe),11);Fe.nodeValue=`). So
 `;var Ie=n(Fe,4);Ie.nodeValue=`
 doesn't satisfy a declared `;var Le=n(Ie,4);Le.nodeValue=` policy is read: the
 `;var Re=n(Le,4);Re.nodeValue=` rule, so a desired

@@ -28,19 +28,19 @@
 		<link href="/_app/immutable/chunks/qzjbwbTS.js" rel="modulepreload">
 		<link href="/_app/immutable/chunks/hWJyV7ZK.js" rel="modulepreload">
 		<link href="/_app/immutable/chunks/6sp0h1_q.js" rel="modulepreload">
-		<link href="/_app/immutable/entry/app.ZwWOcbY1.js" rel="modulepreload">
-		<link href="/_app/immutable/nodes/0.dI1fGx_Z.js" rel="modulepreload">
+		<link href="/_app/immutable/entry/app.D9Y1dxgT.js" rel="modulepreload">
+		<link href="/_app/immutable/nodes/0.CX5ObDTi.js" rel="modulepreload">
 		<link href="/_app/immutable/chunks/C2e8YK1Q.js" rel="modulepreload">
 		<link href="/_app/immutable/chunks/BO6mWsIp.js" rel="modulepreload">
 		<link href="/_app/immutable/chunks/yQC99TMY.js" rel="modulepreload">
 		<link href="/_app/immutable/chunks/yWx_1vUe.js" rel="modulepreload">
-		<link href="/_app/immutable/chunks/NszM0g98.js" rel="modulepreload">
+		<link href="/_app/immutable/chunks/BXX9QjIi.js" rel="modulepreload">
 		<link href="/_app/immutable/chunks/CJ6hHGax.js" rel="modulepreload">
-		<link href="/_app/immutable/nodes/2.BnvIrK1o.js" rel="modulepreload">
+		<link href="/_app/immutable/nodes/2.BBv1ZFcU.js" rel="modulepreload">
 		<link href="/_app/immutable/chunks/CxuY1yZB.js" rel="modulepreload">
 		<link href="/_app/immutable/chunks/D7P638yv.js" rel="modulepreload">
 		<link href="/_app/immutable/chunks/CMLJYHjj.js" rel="modulepreload">
-		<link href="/_app/immutable/chunks/HAjM_iJG.js" rel="modulepreload">
+		<link href="/_app/immutable/chunks/CL8Tfbqy.js" rel="modulepreload">
 		<link href="/_app/immutable/chunks/Cac08EF6.js" rel="modulepreload">
 		<link href="/_app/immutable/chunks/8Ezm2U4e.js" rel="modulepreload">
 		<link href="/_app/immutable/chunks/Dx3os7Vm.js" rel="modulepreload">
@@ -60,17 +60,17 @@
 		<link href="/_app/immutable/chunks/BVbJ2491.js" rel="modulepreload">
 		<link href="/_app/immutable/chunks/Cx4xGILE.js" rel="modulepreload">
 		<link href="/_app/immutable/chunks/CtTgL7Vv.js" rel="modulepreload">
-		<link href="/_app/immutable/chunks/Ck7ZGXof.js" rel="modulepreload">
-		<link href="/_app/immutable/chunks/eN4WfBOR.js" rel="modulepreload">
+		<link href="/_app/immutable/chunks/D9qbRG6l.js" rel="modulepreload">
+		<link href="/_app/immutable/chunks/DVFsIgf_.js" rel="modulepreload">
 		<link href="/_app/immutable/chunks/CbF5uiCw.js" rel="modulepreload">
 		<link href="/_app/immutable/chunks/BJuY4WUr.js" rel="modulepreload">
 		<link href="/_app/immutable/chunks/DmfdGS3t.js" rel="modulepreload">
-		<link href="/_app/immutable/chunks/D1JHuupG.js" rel="modulepreload">
+		<link href="/_app/immutable/chunks/8euYc2i7.js" rel="modulepreload">
 		<link href="/_app/immutable/chunks/CU-HL-dU.js" rel="modulepreload">
 		<link href="/_app/immutable/chunks/DsYq3e76.js" rel="modulepreload">
 		<link href="/_app/immutable/chunks/CywJ0usn.js" rel="modulepreload">
 		<link href="/_app/immutable/chunks/B-uyO5Dc.js" rel="modulepreload">
-		<link href="/_app/immutable/nodes/23.Bq-Rg2_5.js" rel="modulepreload">
+		<link href="/_app/immutable/nodes/23.BYdMMzph.js" rel="modulepreload">
 		<!--12qhfyh--><!----><!--4fa0a9--><!--[-1--><!--]--><!----><!--1p7q6x9--><!--[0--><style media="(max-width: 800px)">
 			@layer fuz_ui.app_shell_base, fuz_ui.app_shell_narrow;
 			@layer fuz_ui.app_shell_narrow {
@@ -159,7 +159,11 @@ plain), sets the security headers and the CSP, rate-limits <code>/api</code>, <c
 client's address in <code>X-Forwarded-For</code>. The rest is the backend's:
 authentication, tighter per-route limits (on a login, say), refusing a
 credential where it shouldn't be used, and trusting <code>X-Forwarded-For</code> only from
-the loopback hop. An app with other routes adds them through <code>extra_locations</code>.</p><p><code>hsts</code> sets the <code>Strict-Transport-Security</code> header, the redirect server's
+the loopback hop. An app with other routes adds them through <code>extra_locations</code>,
+headers its HTML alone needs through <code>spa_headers</code> (a <code>Vary</code> on a site serving one
+URL in several languages), and http-context directives its locations read (a
+<code>map</code>) through <code>http_directives</code>, written at the top of the site's own file so
+<code>nginx -t</code> checks them with what reads them.</p><p><code>hsts</code> sets the <code>Strict-Transport-Security</code> header, the redirect server's
 included: by default <code>max-age</code> a year and no <code>includeSubDomains</code>.
 <code>{include_subdomains: true}</code> holds every name under the domain to HTTPS in a
 browser that has seen it, so a subdomain served over HTTP alone stops loading
@@ -178,8 +182,11 @@ config's structure: <code>root</code>, <code>acme_webroot</code>, <code>spa_try_
 <code>error_page_404</code> hold no <code>;</code>, <code>{</code>, <code>}</code>, quote, <code>#</code>, <code>\</code>, tab, line break, or NUL
 (and the first two no blank), <code>client_max_body_size</code> is a size such as <code>4m</code>,
 <code>api_burst</code> a whole number, a literal <code>redirect_domains</code> entry a host name, and
-<code>client_max_body_size_comment</code> one line. <code>extra_locations</code> is nginx config by
-design and goes in as written.</p><h2 id="writing-your-own">Writing your own</h2><p>A recipe is an ordinary pure function, so a config can define its own. One that
+<code>client_max_body_size_comment</code> one line. A <code>spa_headers</code> name is a header
+token other than one <code>location /</code> sets itself (<code>Cache-Control</code> and the security
+set) or an earlier entry names, and its value holds what <code>csp</code> may. <code>extra_locations</code> and <code>http_directives</code>
+are nginx config by design and go in as written, but <code>http_directives</code> holding a
+<code>server</code> or <code>location</code> block is refused.</p><h2 id="writing-your-own">Writing your own</h2><p>A recipe is an ordinary pure function, so a config can define its own. One that
 needs a reference of its own (a default domain, say) makes it with
 <code>env_ref('NAME')</code> from <code>@fuzdev/zap/env_ref.ts</code>, which returns what
 <code>zap.env('NAME')</code> does. A value a caller passes in may be a reference too, so a
@@ -301,16 +308,16 @@ hardened service, a firewall that allows SSH, 80, and 443.</p><!----><!----></di
 			
 			<script>
 				{
-					__sveltekit_1o350pt = {
+					__sveltekit_1u176tn = {
 						base: "",
-						version: "1d9cd72d9f624bfad3771d0fba865b4d74128b55"
+						version: "1a0ad31ea6bcce67582b7abda60c7530f4e22e25"
 					};
 
 					const element = document.currentScript.parentElement;
 
 					import("/_app/immutable/entry/start.qFpG7AgQ.js").then(async (kit) => {
-						kit.init(__sveltekit_1o350pt);
-						const app = await import("/_app/immutable/entry/app.ZwWOcbY1.js");
+						kit.init(__sveltekit_1u176tn);
+						const app = await import("/_app/immutable/entry/app.D9Y1dxgT.js");
 						kit.start(app, element, {
 							node_ids: [0, 2, 23],
 							data: [null,null,null],

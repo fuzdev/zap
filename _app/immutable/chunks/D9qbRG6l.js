@@ -369,8 +369,8 @@ replaced by a regular file.</p><h2><code>firewall</code></h2><p>Firewall configu
 allow rules. There are two backends, <strong>ufw</strong> (Debian/Ubuntu) and <strong>nftables</strong> </p><p>Allow rules are <strong>additive</strong>. Zap asserts that each declared rule is present and
 that the default policies match. A rule added out of band is neither detected
 nor removed.</p><!><ul><li><code>backend</code> (required): <code>'ufw'</code> or <code>'nftables'</code>.</li><li><code>allow</code> (required): the allow rules. See <a>Allow rules</a>.</li><li><code>default_incoming</code> (optional): the default incoming policy, <code>'allow'</code> <code>'deny'</code>, or <code>'reject'</code> (default <code>'deny'</code>).</li><li><code>default_outgoing</code> (optional): the default outgoing policy, same values
-(default <code>'allow'</code>).</li></ul><h3>Allow rules</h3><p>Each entry in <code>allow</code> <code>'OpenSSH'</code>, which takes no reference and can't begin with <code>-</code>) or a port and
-protocol object:</p><ul><li><code>port</code> (required): the port number, 1 to 65535.</li><li><code>proto</code> (optional): <code>'tcp'</code> (default), <code>'udp'</code>, or <code>'any'</code>.</li></ul><h3>Backends</h3><p><strong><code>ufw</code></strong> applies <code>ufw default …</code> policies and a <code>ufw allow</code> <code>ufw --force enable</code>. Named application profiles (<code>'OpenSSH'</code>, <code>'Nginx Full'</code>)
+(default <code>'allow'</code>).</li></ul><h3>Allow rules</h3><p>Each entry in <code>allow</code> <code>'OpenSSH'</code>, which takes no reference and can't begin with <code>-</code>), a port and
+protocol object, or a port range object.</p><p>A port:</p><ul><li><code>port</code> (required): the port number, 1 to 65535.</li><li><code>proto</code> (optional): <code>'tcp'</code> (default), <code>'udp'</code>, or <code>'any'</code>.</li></ul><p>A port range, such as a media relay's <code></code>:</p><ul><li><code>port_range</code> (required): <code>[from, to]</code>, both included, <code>from</code> below <code>to</code>.</li><li><code>proto</code> (required): <code>'tcp'</code> or <code>'udp'</code> <code>'any'</code> is rejected when the config is read.</li></ul><p>Under <code>ufw</code> Zap runs <code>ufw allow &lt;from>:&lt;to>/&lt;proto></code>; under <code>nftables</code> <code>&lt;proto> dport &lt;from>-&lt;to> accept</code>.</p><h3>Backends</h3><p><strong><code>ufw</code></strong> applies <code>ufw default …</code> policies and a <code>ufw allow</code> <code>ufw --force enable</code>. Named application profiles (<code>'OpenSSH'</code>, <code>'Nginx Full'</code>)
 and port rules both work.</p><p><strong><code>nftables</code></strong> installs a single declarative <code>inet filter</code> <code>/etc/nftables.nft</code> (whole, mode <code>600</code>) and loads it with <code>nft -f</code>.</p><ul><li>The ruleset accepts established connections and loopback before the
 default-drop policy, so applying it never severs the live SSH session.</li><li>It is scoped to its own table. It does not <code>flush ruleset</code>, so other tables
 such as fail2ban's are untouched.</li><li>nftables has <strong>no application profiles</strong>. Use port rules only; a named profile
@@ -610,31 +610,33 @@ line still orders ahead of Zap's rule.`,r(Ir);var Ur=n(Ir);a(Ur,`id`,`swap`);var
 	backend<span class="token_operator">:</span> <span class="token_string">'ufw'</span><span class="token_punctuation">,</span>
 	allow<span class="token_operator">:</span> <span class="token_punctuation">[</span><span class="token_string">'OpenSSH'</span><span class="token_punctuation">,</span> <span class="token_punctuation">{</span>port<span class="token_operator">:</span> <span class="token_number">443</span><span class="token_punctuation">,</span> proto<span class="token_operator">:</span> <span class="token_string">'tcp'</span><span class="token_punctuation">}],</span>
 <span class="token_punctuation">});</span>`});var ei=n($r),ti=n(t(ei)),ni=n(t(ti),2);a(ni,`href`,`#allow-rules`),c(),r(ti);var ri=n(ti),ii=n(t(ri),3);ii.nodeValue=`,
-`,c(6),r(ri),c(),r(ei);var ai=n(ei);a(ai,`id`,`allow-rules`);var oi=n(ai),si=n(t(oi),2);si.nodeValue=` is either a named ufw profile (a string, such as
-`,c(4),r(oi);var ci=n(oi,2);a(ci,`id`,`backends`);var li=n(ci),ui=n(t(li),5);ui.nodeValue=` per rule, then
-`,c(6),r(li);var di=n(li),fi=n(t(di),3);fi.nodeValue=` ruleset at
-`,c(6),r(di);var pi=n(di),mi=n(t(pi),3),hi=n(t(mi),2);hi.nodeValue=`
-resource (`;var gi=n(hi,6);gi.nodeValue=` at boot. This companion service is
-`;var _i=n(gi,2);_i.nodeValue=`: the structural gate rejects an nftables firewall with no enabled
-`,c(4),r(mi),r(pi);var vi=n(pi),yi=n(t(vi),4);yi.nodeValue=` (needs setting up) rather than holding; a probe that
+`,c(6),r(ri),c(),r(ei);var ai=n(ei);a(ai,`id`,`allow-rules`);var oi=n(ai),si=n(t(oi),2);si.nodeValue=` is a named ufw profile (a string, such as
+`,c(4),r(oi);var ci=n(oi,3),li=n(t(ci));li.textContent=`{port_range: [49152, 65535], proto: 'udp'}`,c(),r(ci);var ui=n(ci),di=n(t(ui)),fi=n(t(di),5);fi.nodeValue=`. ufw refuses a range for both, so
+`,c(2),r(di),r(ui);var pi=n(ui),mi=n(t(pi),6);mi.nodeValue=` it writes
+`,c(2),r(pi);var hi=n(pi);a(hi,`id`,`backends`);var gi=n(hi),_i=n(t(gi),5);_i.nodeValue=` per rule, then
+`,c(6),r(gi);var vi=n(gi),yi=n(t(vi),3);yi.nodeValue=` ruleset at
+`,c(6),r(vi);var bi=n(vi),xi=n(t(bi),3),Si=n(t(xi),2);Si.nodeValue=`
+resource (`;var Ci=n(Si,6);Ci.nodeValue=` at boot. This companion service is
+`;var wi=n(Ci,2);wi.nodeValue=`: the structural gate rejects an nftables firewall with no enabled
+`,c(4),r(xi),r(bi);var Ti=n(bi),Ei=n(t(Ti),4);Ei.nodeValue=` (needs setting up) rather than holding; a probe that
 times out, or whose batch fails, still holds. This is the fresh-host case, where the probe runs before
 the same config installs ufw or nftables. See
-`;var bi=n(yi);c(),r(vi);var xi=n(vi);a(xi,`id`,`verify`);var Si=n(xi,2);p(Si,{lang:`ts`,dangerous_raw_html:`zap<span class="token_punctuation">.</span><span class="token_function">verify</span><span class="token_punctuation">({</span>
+`;var Di=n(Ei);c(),r(Ti);var Oi=n(Ti);a(Oi,`id`,`verify`);var ki=n(Oi,2);p(ki,{lang:`ts`,dangerous_raw_html:`zap<span class="token_punctuation">.</span><span class="token_function">verify</span><span class="token_punctuation">({</span>
 	id<span class="token_operator">:</span> <span class="token_string">'token-present'</span><span class="token_punctuation">,</span>
 	assertions<span class="token_operator">:</span> <span class="token_punctuation">[{</span>type<span class="token_operator">:</span> <span class="token_string">'path_exists'</span><span class="token_punctuation">,</span> path<span class="token_operator">:</span> <span class="token_string">'/home/deploy/.zap/api_token'</span><span class="token_punctuation">,</span> file_type<span class="token_operator">:</span> <span class="token_string">'file'</span><span class="token_punctuation">,</span> not_empty<span class="token_operator">:</span> <span class="token_boolean">true</span><span class="token_punctuation">}],</span>
-<span class="token_punctuation">});</span>`});var Ci=n(Si,2);a(Ci,`id`,`assertions`);var wi=n(Ci,6);a(wi,`id`,`pipeline`);var Ti=n(wi,2),Ei=n(t(Ti),2);Ei.nodeValue=` wetrun, a dry
+<span class="token_punctuation">});</span>`});var Ai=n(ki,2);a(Ai,`id`,`assertions`);var ji=n(Ai,6);a(ji,`id`,`pipeline`);var Mi=n(ji,2),Ni=n(t(Mi),2);Ni.nodeValue=` wetrun, a dry
 run of a config that declares one always has a pending change (exit 2), and
-`,c(2),r(Ti);var Di=n(Ti);p(Di,{lang:`ts`,dangerous_raw_html:`zap<span class="token_punctuation">.</span><span class="token_function">pipeline</span><span class="token_punctuation">({</span>
+`,c(2),r(Mi);var Pi=n(Mi);p(Pi,{lang:`ts`,dangerous_raw_html:`zap<span class="token_punctuation">.</span><span class="token_function">pipeline</span><span class="token_punctuation">({</span>
 	id<span class="token_operator">:</span> <span class="token_string">'migrate'</span><span class="token_punctuation">,</span>
 	steps<span class="token_operator">:</span> <span class="token_punctuation">[</span>
 		<span class="token_punctuation">{</span>id<span class="token_operator">:</span> <span class="token_string">'backup'</span><span class="token_punctuation">,</span> run<span class="token_operator">:</span> <span class="token_string">'pg_dump app > /tmp/app.sql'</span><span class="token_punctuation">},</span>
 		<span class="token_punctuation">{</span>id<span class="token_operator">:</span> <span class="token_string">'apply'</span><span class="token_punctuation">,</span> run<span class="token_operator">:</span> <span class="token_string">'./migrate.sh'</span><span class="token_punctuation">},</span>
 	<span class="token_punctuation">],</span>
-<span class="token_punctuation">});</span>`});var $=n(Di),Oi=t($),ki=n(t(Oi),2);a(ki,`href`,`#steps`),c(),r(Oi),r($);var Ai=n($);a(Ai,`id`,`steps`);var ji=n(Ai,2),Mi=n(t(ji),14);Mi.nodeValue=`
-only as `,c(6),r(ji);var Ni=n(ji);a(Ni,`id`,`build`);var Pi=n(Ni),Fi=t(Pi);Fi.nodeValue=`Builds a tool from a fetched source archive and installs it, for upstreams that
+<span class="token_punctuation">});</span>`});var Fi=n(Pi),Ii=t(Fi),Li=n(t(Ii),2);a(Li,`href`,`#steps`),c(),r(Ii),r(Fi);var Ri=n(Fi);a(Ri,`id`,`steps`);var zi=n(Ri,2),Bi=n(t(zi),14);Bi.nodeValue=`
+only as `,c(6),r(zi);var Vi=n(zi);a(Vi,`id`,`build`);var Hi=n(Vi),Ui=t(Hi);Ui.nodeValue=`Builds a tool from a fetched source archive and installs it, for upstreams that
 ship source and no prebuilt binary (zig, ghostty). The source is
-`;var Ii=n(Fi,4);Ii.nodeValue=`, the local command
-`;var Li=n(Ii,3);c(),r(Pi);var Ri=n(Pi);p(Ri,{lang:`ts`,dangerous_raw_html:`zap<span class="token_punctuation">.</span><span class="token_function">build</span><span class="token_punctuation">({</span>
+`;var Wi=n(Ui,4);Wi.nodeValue=`, the local command
+`;var Gi=n(Wi,3);c(),r(Hi);var Ki=n(Hi);p(Ki,{lang:`ts`,dangerous_raw_html:`zap<span class="token_punctuation">.</span><span class="token_function">build</span><span class="token_punctuation">({</span>
 	id<span class="token_operator">:</span> <span class="token_string">'ghostty'</span><span class="token_punctuation">,</span>
 	source<span class="token_operator">:</span> <span class="token_punctuation">{</span>
 		type<span class="token_operator">:</span> <span class="token_string">'remote'</span><span class="token_punctuation">,</span>
@@ -648,16 +650,16 @@ ship source and no prebuilt binary (zig, ghostty). The source is
 	<span class="token_punctuation">},</span>
 	run<span class="token_operator">:</span> <span class="token_string">'zig build -p $HOME/.local -Doptimize=ReleaseFast'</span><span class="token_punctuation">,</span>
 	output<span class="token_operator">:</span> <span class="token_string">'$HOME/.local/bin/ghostty'</span><span class="token_punctuation">,</span>
-<span class="token_punctuation">});</span>`});var zi=n(Ri);a(zi,`id`,`fields`);var Bi=n(zi),Vi=t(Bi),Hi=n(t(Vi),2);a(Hi,`href`,`#source`),c(),r(Vi),c(4),r(Bi);var Ui=n(Bi,2);a(Ui,`id`,`source`);var Wi=n(Ui,2),Gi=n(t(Wi)),Ki=n(t(Gi),2);a(Ki,`href`,`#urls`);var qi=n(Ki);qi.nodeValue=`). It may carry a
+<span class="token_punctuation">});</span>`});var qi=n(Ki);a(qi,`id`,`fields`);var $=n(qi),Ji=t($),Yi=n(t(Ji),2);a(Yi,`href`,`#source`),c(),r(Ji),c(4),r($);var Xi=n($,2);a(Xi,`id`,`source`);var Zi=n(Xi,2),Qi=n(t(Zi)),$i=n(t(Qi),2);a($i,`href`,`#urls`);var ea=n($i);ea.nodeValue=`). It may carry a
 reference, resolved when Zap fetches; how the lock addresses it is in
-`;var Ji=n(qi);c(),r(Gi);var Yi=n(Gi),Xi=n(t(Yi),2);Xi.textContent=`{type: 'none'}`;var Zi=n(Xi);Zi.nodeValue=` is the
+`;var ta=n(ea);c(),r(Qi);var na=n(Qi),ra=n(t(na),2);ra.textContent=`{type: 'none'}`;var ia=n(ra);ia.nodeValue=` is the
 default; the other form is
-`;var Qi=n(Zi);Qi.textContent=`{type: 'tar.xz' | 'tar.gz', strip_components?: N}`,c(7),r(Yi);var $i=n(Yi,2),ea=n(t($i));ea.nodeValue=` (optional): upstream-signature verification. See
-`;var ta=n(ea);a(ta,`href`,`#verification`),c(),r($i);var na=n($i),ra=n(t(na),7);ra.nodeValue=`, exit 1) in the read-only commands. See
-`;var ia=n(ra);c(),r(na),r(Wi);var aa=n(Wi);a(aa,`id`,`verification`);var oa=n(aa,3),sa=n(t(oa),6);sa.nodeValue=`. Its exit
+`;var aa=n(ia);aa.textContent=`{type: 'tar.xz' | 'tar.gz', strip_components?: N}`,c(7),r(na);var oa=n(na,2),sa=n(t(oa));sa.nodeValue=` (optional): upstream-signature verification. See
+`;var ca=n(sa);a(ca,`href`,`#verification`),c(),r(oa);var la=n(oa),ua=n(t(la),7);ua.nodeValue=`, exit 1) in the read-only commands. See
+`;var da=n(ua);c(),r(la),r(Zi);var fa=n(Zi);a(fa,`id`,`verification`);var pa=n(fa,3),ma=n(t(pa),6);ma.nodeValue=`. Its exit
 status is the verdict that lets the bytes be cached and pinned, so Zap refuses a
-`;var ca=n(sa,6);ca.nodeValue=` leads with
-`,c(4),r(oa);var la=n(oa,3);a(la,`id`,`detection`);var ua=n(la),da=n(t(ua),10);da.nodeValue=`
+`;var ha=n(ma,6);ha.nodeValue=` leads with
+`,c(4),r(pa);var ga=n(pa,3);a(ga,`id`,`detection`);var _a=n(ga),va=n(t(_a),10);va.nodeValue=`
 as declared. Detection compares it with the desired provenance, so a moved
 upstream or a changed build rebuilds
-(`;var fa=n(da);c(),r(ua);var pa=n(ua);a(pa,`id`,`see-also`);var ma=n(pa),ha=t(ma),ga=t(ha);c(),r(ha);var _a=n(ha),va=t(_a);c(),r(_a);var ya=n(_a),ba=t(ya);c(),r(ya);var xa=n(ya),Sa=t(xa);c(3),r(xa);var Ca=n(xa),wa=t(Ca);c(),r(Ca);var Ta=n(Ca),Ea=t(Ta);c(3),r(Ta);var Da=n(Ta),Oa=t(Da);c(),r(Da),r(ma),re((e,ee,te,t,n,r,i,ne,o,s,c,re,l,u,d,f,p,ae,m)=>{a(ie,`href`,e),a(Me,`href`,ee),a(Pt,`href`,te),a(bn,`href`,t),a(Dn,`href`,n),a(Fn,`href`,r),a(Rn,`href`,i),a(bi,`href`,ne),a(Li,`href`,o),a(Ji,`href`,s),a(ia,`href`,c),a(fa,`href`,re),a(ga,`href`,l),a(va,`href`,u),a(ba,`href`,d),a(Sa,`href`,f),a(wa,`href`,p),a(Ea,`href`,ae),a(Oa,`href`,m)},[()=>u(`docs/env#target-categorized-resolution`),()=>u(`docs/lock#two-kinds-of-fetched-content`),()=>u(`docs/security#writes-on-the-host`),()=>u(`docs/recipes`),()=>u(`docs/lock#what-an-entry-holds`),()=>u(`docs/lock#two-kinds-of-fetched-content`),()=>u(`docs/detection#content-is-compared-by-digest`),()=>u(`docs/detection#kinds-that-read-a-failed-probe-as-absent`),()=>u(`docs/deploy#configuration`),()=>u(`docs/lock#what-an-entry-holds`),()=>u(`docs/lock#two-kinds-of-fetched-content`),()=>u(`docs/detection#build-exact-provenance-not-a-version-string`),()=>u(`docs/concepts`),()=>u(`docs/configs`),()=>u(`docs/detection`),()=>u(`docs/lock`),()=>u(`docs/env`),()=>u(`docs/deploy`),()=>u(`docs/recipes`)]),ne(e,i)},$$slots:{default:!0}})},$$slots:{default:!0}}),o()}export{m as t};
+(`;var ya=n(va);c(),r(_a);var ba=n(_a);a(ba,`id`,`see-also`);var xa=n(ba),Sa=t(xa),Ca=t(Sa);c(),r(Sa);var wa=n(Sa),Ta=t(wa);c(),r(wa);var Ea=n(wa),Da=t(Ea);c(),r(Ea);var Oa=n(Ea),ka=t(Oa);c(3),r(Oa);var Aa=n(Oa),ja=t(Aa);c(),r(Aa);var Ma=n(Aa),Na=t(Ma);c(3),r(Ma);var Pa=n(Ma),Fa=t(Pa);c(),r(Pa),r(xa),re((e,ee,te,t,n,r,i,ne,o,s,c,re,l,u,d,f,p,ae,m)=>{a(ie,`href`,e),a(Me,`href`,ee),a(Pt,`href`,te),a(bn,`href`,t),a(Dn,`href`,n),a(Fn,`href`,r),a(Rn,`href`,i),a(Di,`href`,ne),a(Gi,`href`,o),a(ta,`href`,s),a(da,`href`,c),a(ya,`href`,re),a(Ca,`href`,l),a(Ta,`href`,u),a(Da,`href`,d),a(ka,`href`,f),a(ja,`href`,p),a(Na,`href`,ae),a(Fa,`href`,m)},[()=>u(`docs/env#target-categorized-resolution`),()=>u(`docs/lock#two-kinds-of-fetched-content`),()=>u(`docs/security#writes-on-the-host`),()=>u(`docs/recipes`),()=>u(`docs/lock#what-an-entry-holds`),()=>u(`docs/lock#two-kinds-of-fetched-content`),()=>u(`docs/detection#content-is-compared-by-digest`),()=>u(`docs/detection#kinds-that-read-a-failed-probe-as-absent`),()=>u(`docs/deploy#configuration`),()=>u(`docs/lock#what-an-entry-holds`),()=>u(`docs/lock#two-kinds-of-fetched-content`),()=>u(`docs/detection#build-exact-provenance-not-a-version-string`),()=>u(`docs/concepts`),()=>u(`docs/configs`),()=>u(`docs/detection`),()=>u(`docs/lock`),()=>u(`docs/env`),()=>u(`docs/deploy`),()=>u(`docs/recipes`)]),ne(e,i)},$$slots:{default:!0}})},$$slots:{default:!0}}),o()}export{m as t};
