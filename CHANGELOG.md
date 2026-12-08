@@ -1,5 +1,18 @@
 # @fuzdev/zap
 
+## 0.4.0
+
+### Minor Changes
+
+- feat: a firewall allow rule takes a port range, `{port_range: [from, to], proto}` ([c5f26a8](https://github.com/fuzdev/zap/commit/c5f26a8))
+  
+  - `proto` is required and `'tcp'` or `'udp'` (ufw refuses a range for both); `from` must be below `to`; both are refused when the config is read
+  - ufw writes `ufw allow <from>:<to>/<proto>`, nftables `<proto> dport <from>-<to> accept`, and detection matches each form
+- feat: the nginx site takes `spa_headers` and `http_directives` ([212f4c9](https://github.com/fuzdev/zap/commit/212f4c9))
+  
+  - `spa_headers` adds `[name, value]` response headers to `location /`, the HTML, after `Cache-Control` (a `Vary` on a site serving one URL in several languages); a name `location /` already sets, or one given twice, is refused, and a value is held to what `csp` may hold
+  - `http_directives` writes http-context directives at the top of the site file, above its servers (a `map` that `spa_try_files` or an `extra_locations` block reads), so `nginx -t` checks them with what reads them; a `server` or `location` block in it is refused
+
 ## 0.3.0
 
 ### Minor Changes
