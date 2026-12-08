@@ -29,15 +29,18 @@ fn ufw_steps(firewall: &FirewallResource) -> Vec<PlanStep> {
         )),
     ];
     for rule in &firewall.allow {
-        // A profile name can contain spaces (`Nginx Full`), so quote it; a port/proto
-        // target (digits + `/`) needs no quoting and reads cleaner unquoted in a dry-run.
+        // A profile name can contain spaces (`Nginx Full`), so quote it; a port or range
+        // target (digits, `:`, `/`) needs no quoting and reads cleaner unquoted in a
+        // dry-run.
         // The target identity is `FirewallAllowRule::ufw_target` — one definition the
         // detector also matches against, so probe and mutation can't render it differently.
         // `ufw` reads its own arguments and takes no `--`: the structural gate refuses a
         // profile name that begins with `-`.
         let target = match rule {
             FirewallAllowRule::Named(name) => single_quote(name),
-            FirewallAllowRule::PortProto { .. } => rule.ufw_target(),
+            FirewallAllowRule::PortProto { .. } | FirewallAllowRule::PortRange { .. } => {
+                rule.ufw_target()
+            }
         };
         steps.push(PlanStep::run(format!("sudo ufw allow {target}")));
     }
@@ -143,7 +146,7 @@ mod tests {
     use crate::plan::{PlanStep, PutAs, PutSource, PutStep, PutText, StepExecution};
     use crate::put::{FILE_PUT, PutCheck};
     use crate::scalar::Mode;
-    use crate::schema::{FirewallAllowRule, FirewallResource, Protocol};
+    use crate::schema::{FirewallAllowRule, FirewallResource, PortSpan, Protocol, RangeProtocol};
     use crate::shell::single_quote;
 
     fn firewall(json: serde_json::Value) -> FirewallResource {
@@ -210,6 +213,14 @@ mod tests {
                 port: std::num::NonZeroU16::new(8080).unwrap(),
                 proto: Protocol::Any,
             },
+            FirewallAllowRule::PortRange {
+                port_range: PortSpan::new(
+                    std::num::NonZeroU16::new(49152).unwrap(),
+                    std::num::NonZeroU16::new(65535).unwrap(),
+                )
+                .unwrap(),
+                proto: RangeProtocol::Udp,
+            },
         ];
         let runs = runs(&firewall(serde_json::json!({
             "backend": "ufw", "allow": rules
@@ -224,6 +235,7 @@ mod tests {
         assert!(runs.contains(&"sudo ufw allow 443/tcp".to_owned()));
         assert!(runs.contains(&"sudo ufw allow 53/udp".to_owned()));
         assert!(runs.contains(&"sudo ufw allow 8080".to_owned()));
+        assert!(runs.contains(&"sudo ufw allow 49152:65535/udp".to_owned()));
     }
 
     #[test]
@@ -357,6 +369,14 @@ table inet filter {\n\
                 port: std::num::NonZeroU16::new(8080).unwrap(),
                 proto: Protocol::Any,
             },
+            FirewallAllowRule::PortRange {
+                port_range: PortSpan::new(
+                    std::num::NonZeroU16::new(49152).unwrap(),
+                    std::num::NonZeroU16::new(65535).unwrap(),
+                )
+                .unwrap(),
+                proto: RangeProtocol::Udp,
+            },
         ];
         let ruleset = nftables_ruleset(&firewall(serde_json::json!({
             "backend": "nftables", "allow": rules
@@ -369,6 +389,7 @@ table inet filter {\n\
         assert!(ruleset.contains("tcp dport 443 accept"));
         assert!(ruleset.contains("udp dport 53 accept"));
         assert!(ruleset.contains("meta l4proto { tcp, udp } th dport 8080 accept"));
+        assert!(ruleset.contains("udp dport 49152-65535 accept"));
     }
 
     #[test]

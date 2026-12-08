@@ -1000,12 +1000,23 @@ zap.firewall({
 
 ### Allow rules
 
-Each entry in `allow` is either a named ufw profile (a string, such as
-`'OpenSSH'`, which takes no reference and can't begin with `-`) or a port and
-protocol object:
+Each entry in `allow` is a named ufw profile (a string, such as
+`'OpenSSH'`, which takes no reference and can't begin with `-`), a port and
+protocol object, or a port range object.
+
+A port:
 
 - `port` (required): the port number, 1 to 65535.
 - `proto` (optional): `'tcp'` (default), `'udp'`, or `'any'`.
+
+A port range, such as a media relay's `{port_range: [49152, 65535], proto: 'udp'}`:
+
+- `port_range` (required): `[from, to]`, both included, `from` below `to`.
+- `proto` (required): `'tcp'` or `'udp'`. ufw refuses a range for both, so
+  `'any'` is rejected when the config is read.
+
+Under `ufw` Zap runs `ufw allow <from>:<to>/<proto>`; under `nftables` it writes
+`<proto> dport <from>-<to> accept`.
 
 ### Backends
 

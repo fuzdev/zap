@@ -1,0 +1,52 @@
+{
+  "resource": {
+    "id": "ufw-firewall",
+    "type": "firewall",
+    "name": "a port-range rule is missing when only a single port inside it is allowed",
+    "backend": "ufw",
+    "allow": [
+      {
+        "port": 22,
+        "proto": "tcp"
+      },
+      {
+        "port_range": [
+          49152,
+          65535
+        ],
+        "proto": "udp"
+      }
+    ]
+  },
+  "target": {
+    "local": true
+  },
+  "observed": [
+    {
+      "query": {
+        "type": "command",
+        "snippet": "exec ufw status verbose",
+        "privilege": "root",
+        "timeout_secs": 60
+      },
+      "observation": {
+        "command": {
+          "code": 0,
+          "stdout": "Status: active\nLogging: on (low)\nDefault: deny (incoming), allow (outgoing), disabled (routed)\nNew profiles: skip\n\nTo                         Action      From\n--                         ------      ----\n22/tcp                     ALLOW IN    Anywhere\n49152/udp                  ALLOW IN    Anywhere\n22/tcp (v6)                ALLOW IN    Anywhere (v6)\n49152/udp (v6)             ALLOW IN    Anywhere (v6)\n",
+          "stderr": ""
+        }
+      }
+    }
+  ],
+  "expected": {
+    "outcome": "drifted",
+    "current": {
+      "kind": "firewall",
+      "drift": {
+        "missing_rules": [
+          "49152:65535/udp"
+        ]
+      }
+    }
+  }
+}

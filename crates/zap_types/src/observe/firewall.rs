@@ -235,6 +235,8 @@ fn nft_listed_rule(line: &str) -> String {
 ///   rule as the bare port). It deliberately does **not** match a `<port>/tcp` line: a
 ///   declared any-proto rule and a tcp-only rule are distinct ufw rules.
 /// - `PortProto { proto: tcp|udp }` → To column exactly `<port>/<proto>`.
+/// - `PortRange` → To column exactly `<from>:<to>/<proto>`; a single port inside the
+///   range is a different rule and doesn't match.
 /// - `Named(name)` → either rendering of the profile (see below).
 ///
 /// The two status forms diverge on **named profiles**, which is why the whole column is
@@ -257,7 +259,9 @@ fn ufw_rule_present(status_stdout: &str, rule: &FirewallAllowRule) -> bool {
                     || row.to.ends_with(&format!("({name})"))
                     || row.to.ends_with(&format!("({name} (v6))"))
             }
-            FirewallAllowRule::PortProto { .. } => row.to == target,
+            FirewallAllowRule::PortProto { .. } | FirewallAllowRule::PortRange { .. } => {
+                row.to == target
+            }
         })
 }
 

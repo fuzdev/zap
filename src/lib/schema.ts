@@ -348,8 +348,8 @@ export type UserSudo =
 
 /**
  * A firewall allow rule: a named ufw application profile (e.g. `OpenSSH`, ufw
- * only — rejected under the `nftables` backend), or a port/proto pair (both
- * backends). A named profile takes no reference (rejected when the config is read:
+ * only — rejected under the `nftables` backend), a port/proto pair, or a port range
+ * (both backends). A named profile takes no reference (rejected when the config is read:
  * detection reads it as declared) and can't begin with `-` (rejected by the
  * structural gate). Untagged. Mirrors the Rust `FirewallAllowRule`.
  */
@@ -360,6 +360,15 @@ export type FirewallAllowRule =
 			port: number;
 			/** The protocol (default `tcp`). */
 			proto?: Protocol;
+	  }
+	| {
+			/**
+			 * The ports, both ends included, the first below the last (a single port is
+			 * `port`); rejected when the config is read otherwise.
+			 */
+			port_range: [from: number, to: number];
+			/** The protocol, required: ufw refuses a range for both. */
+			proto: 'tcp' | 'udp';
 	  };
 
 /**

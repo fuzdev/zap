@@ -207,7 +207,11 @@ impl Resource {
                 for rule in allow {
                     match rule {
                         FirewallAllowRule::Named(_)
-                        | FirewallAllowRule::PortProto { port: _, proto: _ } => {}
+                        | FirewallAllowRule::PortProto { port: _, proto: _ }
+                        | FirewallAllowRule::PortRange {
+                            port_range: _,
+                            proto: _,
+                        } => {}
                     }
                 }
             }

@@ -146,7 +146,8 @@ fn kitchen_sink() -> Value {
              "size": "2G", "path": "/swapfile"},
             {"id": "ufw", "name": "firewall", "type": "firewall",
              "backend": "ufw", "default_incoming": "deny", "default_outgoing": "allow",
-             "allow": ["OpenSSH", {"port": 443, "proto": "tcp"}]},
+             "allow": ["OpenSSH", {"port": 443, "proto": "tcp"},
+                       {"port_range": [49152, 65535], "proto": "udp"}]},
             {"id": "verify-ssh", "name": "verify", "type": "verify",
              "assertions": [
                 {"type": "path_exists", "path": "/home/deploy/.ssh/authorized_keys",

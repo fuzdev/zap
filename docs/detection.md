@@ -91,6 +91,8 @@ Notes on the kinds that need them:
     matches either its bare name or the verbose `<ports>/<proto> (<name>)`
     rendering, multi-word names like `Nginx Full` included. So an out-of-band
     `ufw deny 22/tcp`, an outbound allow, or an allow from one address drifts.
+    A port range matches only its own `<from>:<to>/<proto>` row, so an allow
+    for one port inside it doesn't satisfy it.
     The status is read in the `C` locale so its prose parses the same whatever
     the operator's locale. A status with no readable `Default:` line holds, and
     does not read the policies as converged.

@@ -47,7 +47,11 @@ test('one ssh_port reaches the firewall, the fail2ban jail, and the ssh verify a
 	const ssh = { ssh_port: 2222 };
 	for (const firewall of [debian_web_firewall(ssh), alpine_web_firewall(ssh).firewall]) {
 		assert.deepEqual(firewall.allow?.[0], { port: 2222, proto: 'tcp' });
-		assert.ok(!firewall.allow?.some((rule) => typeof rule !== 'string' && rule.port === 22));
+		assert.ok(
+			!firewall.allow?.some(
+				(rule) => typeof rule !== 'string' && 'port' in rule && rule.port === 22
+			)
+		);
 	}
 	assert.include(fail2ban_jail(ssh), '\n[sshd]\nenabled = true\nport = 2222\n');
 	for (const assertion of ssh_hardening_verify({ user: 'svc', ...ssh }).assertions) {

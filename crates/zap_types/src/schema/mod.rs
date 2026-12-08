@@ -794,6 +794,65 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_port_range_reads_and_renders_for_both_backends() {
+        use super::FirewallAllowRule;
+        let rule: FirewallAllowRule = serde_json::from_value(
+            serde_json::json!({"port_range": [49152, 65535], "proto": "udp"}),
+        )
+        .unwrap();
+        assert_eq!(rule.ufw_target(), "49152:65535/udp");
+        assert_eq!(
+            rule.nft_rule().as_deref(),
+            Some("udp dport 49152-65535 accept")
+        );
+        // it writes back as it was read
+        assert_eq!(
+            serde_json::to_value(&rule).unwrap(),
+            serde_json::json!({"port_range": [49152, 65535], "proto": "udp"})
+        );
+    }
+
+    #[test]
+    fn a_malformed_port_range_is_rejected_at_parse() {
+        use super::FirewallAllowRule;
+        for (rule, needle) in [
+            (
+                serde_json::json!({"port_range": [100, 200]}),
+                "needs `proto` 'tcp' or 'udp'",
+            ),
+            (
+                serde_json::json!({"port_range": [100, 200], "proto": "any"}),
+                "needs `proto` 'tcp' or 'udp'",
+            ),
+            (
+                serde_json::json!({"port_range": [200, 100], "proto": "tcp"}),
+                "must run from a lower port to a higher one",
+            ),
+            (
+                serde_json::json!({"port_range": [100, 100], "proto": "tcp"}),
+                "must run from a lower port to a higher one",
+            ),
+            (
+                serde_json::json!({"port": 80, "port_range": [100, 200], "proto": "tcp"}),
+                "not both",
+            ),
+            (
+                serde_json::json!({"proto": "tcp"}),
+                "needs `port` or `port_range`",
+            ),
+            (
+                serde_json::json!({"port_range": [0, 200], "proto": "tcp"}),
+                "nonzero",
+            ),
+        ] {
+            let err = serde_json::from_value::<FirewallAllowRule>(rule.clone())
+                .unwrap_err()
+                .to_string();
+            assert!(err.contains(needle), "{rule}: got {err}");
+        }
+    }
+
     /// A port rule and a restricted grant are objects with their own keys: one that is
     /// misspelled is an error, not a rule or a grant with the default in its place.
     #[test]

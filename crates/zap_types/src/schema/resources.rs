@@ -1221,11 +1221,57 @@ impl Protocol {
     }
 }
 
-/// A firewall allow rule: a named profile, or a port/proto pair.
+/// The transport protocol of a port-range rule: TCP or UDP, never both, since ufw
+/// refuses a multi-port rule without a protocol.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RangeProtocol {
+    /// TCP only.
+    Tcp,
+    /// UDP only.
+    Udp,
+}
+
+impl From<RangeProtocol> for Protocol {
+    fn from(proto: RangeProtocol) -> Self {
+        match proto {
+            RangeProtocol::Tcp => Self::Tcp,
+            RangeProtocol::Udp => Self::Udp,
+        }
+    }
+}
+
+/// An inclusive span of ports, its first below its last — a single port is a
+/// [`FirewallAllowRule::PortProto`]. `[from, to]` on the wire.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct PortSpan(NonZeroU16, NonZeroU16);
+
+impl PortSpan {
+    /// The span `from..=to`, or `None` unless `from < to`.
+    #[must_use]
+    pub fn new(from: NonZeroU16, to: NonZeroU16) -> Option<Self> {
+        (from < to).then_some(Self(from, to))
+    }
+
+    /// The first port.
+    #[must_use]
+    pub const fn from(self) -> NonZeroU16 {
+        self.0
+    }
+
+    /// The last port, included.
+    #[must_use]
+    pub const fn to(self) -> NonZeroU16 {
+        self.1
+    }
+}
+
+/// A firewall allow rule: a named profile, a port/proto pair, or a port range.
 ///
-/// Untagged on the wire — a string is a profile, an object a port rule. Read by hand,
-/// by the value's JSON type, so a port rule that is wrong (an unknown protocol, a port
-/// that is no number) is named in the error.
+/// Untagged on the wire — a string is a profile, an object a port rule (`{port, proto}`)
+/// or a range rule (`{port_range: [from, to], proto}`). Read by hand, by the value's JSON
+/// type, so a port rule that is wrong (an unknown protocol, a port that is no number, a
+/// range with no protocol or out of order) is named in the error.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 pub enum FirewallAllowRule {
@@ -1240,15 +1286,58 @@ pub enum FirewallAllowRule {
         #[serde(default = "default_proto")]
         proto: Protocol,
     },
+    /// A range of ports + a protocol (a media relay's UDP ports, say).
+    PortRange {
+        /// The ports, both ends included.
+        port_range: PortSpan,
+        /// The protocol: required, and one of TCP or UDP.
+        proto: RangeProtocol,
+    },
 }
 
-/// The `{port, proto}` wire form of a port rule.
+/// The object wire form of a port rule, `{port, proto}` or `{port_range, proto}`.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct PortProtoWire {
-    port: NonZeroU16,
-    #[serde(default = "default_proto")]
-    proto: Protocol,
+struct PortRuleWire {
+    #[serde(default)]
+    port: Option<NonZeroU16>,
+    #[serde(default)]
+    port_range: Option<[NonZeroU16; 2]>,
+    #[serde(default)]
+    proto: Option<Protocol>,
+}
+
+impl PortRuleWire {
+    /// The rule the wire form names, or why it names none.
+    fn into_rule(self) -> Result<FirewallAllowRule, String> {
+        match (self.port, self.port_range) {
+            (Some(port), None) => Ok(FirewallAllowRule::PortProto {
+                port,
+                proto: self.proto.unwrap_or_else(default_proto),
+            }),
+            (None, Some([from, to])) => {
+                let port_range = PortSpan::new(from, to).ok_or_else(|| {
+                    format!(
+                        "port_range [{from}, {to}] must run from a lower port to a higher one (a single port is `port`)"
+                    )
+                })?;
+                let proto = match self.proto {
+                    Some(Protocol::Tcp) => RangeProtocol::Tcp,
+                    Some(Protocol::Udp) => RangeProtocol::Udp,
+                    Some(Protocol::Any) | None => {
+                        return Err(format!(
+                            "port_range [{from}, {to}] needs `proto` 'tcp' or 'udp': ufw refuses a range for both"
+                        ));
+                    }
+                };
+                Ok(FirewallAllowRule::PortRange { port_range, proto })
+            }
+            (Some(_), Some(_)) => {
+                Err("a port rule takes `port` or `port_range`, not both".to_owned())
+            }
+            (None, None) => Err("a port rule needs `port` or `port_range`".to_owned()),
+        }
+    }
 }
 
 impl<'de> Deserialize<'de> for FirewallAllowRule {
@@ -1267,9 +1356,9 @@ impl<'de> Deserialize<'de> for FirewallAllowRule {
             }
 
             fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<FirewallAllowRule, A::Error> {
-                let PortProtoWire { port, proto } =
-                    PortProtoWire::deserialize(de::value::MapAccessDeserializer::new(map))?;
-                Ok(FirewallAllowRule::PortProto { port, proto })
+                PortRuleWire::deserialize(de::value::MapAccessDeserializer::new(map))?
+                    .into_rule()
+                    .map_err(de::Error::custom)
             }
         }
 
@@ -1284,10 +1373,10 @@ const fn default_proto() -> Protocol {
 impl FirewallAllowRule {
     /// The ufw rule's target identity — the `ufw status` "To" column token, and the
     /// `ufw allow` argument: a bare `<port>` for an any-proto rule, `<port>/<proto>`
-    /// for a typed one, or the profile name. One definition shared by the detector
-    /// (the `missing_rules` needle + the whole-token presence match) and the step
-    /// builder (the `ufw allow` target), so the probe and the mutation can't render
-    /// the same rule differently.
+    /// for a typed one, `<from>:<to>/<proto>` for a range, or the profile name. One
+    /// definition shared by the detector (the `missing_rules` needle + the whole-token
+    /// presence match) and the step builder (the `ufw allow` target), so the probe and
+    /// the mutation can't render the same rule differently.
     #[must_use]
     pub fn ufw_target(&self) -> String {
         match self {
@@ -1296,6 +1385,12 @@ impl FirewallAllowRule {
                 Protocol::Any => port.to_string(),
                 other => format!("{port}/{}", other.as_str()),
             },
+            Self::PortRange { port_range, proto } => format!(
+                "{}:{}/{}",
+                port_range.from(),
+                port_range.to(),
+                Protocol::from(*proto).as_str()
+            ),
         }
     }
 
@@ -1317,6 +1412,13 @@ impl FirewallAllowRule {
                 // Any proto: match the transport-header dport across both tcp and udp.
                 Protocol::Any => format!("meta l4proto {{ tcp, udp }} th dport {port} accept"),
             }),
+            // `nft list` prints a range as `<from>-<to>`, the form written here.
+            Self::PortRange { port_range, proto } => Some(format!(
+                "{} dport {}-{} accept",
+                Protocol::from(*proto).as_str(),
+                port_range.from(),
+                port_range.to()
+            )),
         }
     }
 }
