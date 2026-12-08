@@ -30,9 +30,10 @@
  *   package's own settings.
  * - `nginx_site_core` — the full site: the HTTPS `server { listen 443 ssl }`
  *   block (SSL, security headers, the `/api` proxy, `/health`, `/ready`, `/_app`,
- *   the SPA catch-all, plus any app-specific `extra_locations`) and the HTTP→HTTPS
- *   redirect `server { listen 80 }` block (ACME challenge + 301), plus an HTTPS
- *   redirect block when `redirect_domains` names aliases (`www.`). The wrapper
+ *   the SPA catch-all with any `spa_headers`, plus any app-specific
+ *   `extra_locations`) and the HTTP→HTTPS redirect `server { listen 80 }` block
+ *   (ACME challenge + 301), plus an HTTPS redirect block when `redirect_domains`
+ *   names aliases (`www.`), all below any `http_directives`. The wrapper
  *   supplies `ssl_snippet_path` — where the `ssl: 'snippet'` `include` points —
  *   which is `SSL_PARAMS_PATH` on both distros.
  *
@@ -62,10 +63,11 @@
  * that carries a reference adds one more variable, `redirect_domain_<i>` (`i` its
  * index in `redirect_domains`), held to `hostname` too. A literal `redirect_domains`
  * entry is held to a host name when the recipe runs, whole labels of it `{{domain}}`
- * where it uses the placeholder. Beyond those, a placeholder in `extra_locations` uses
- * `{{domain}}` or `{{port}}`, and any other is a structural error when the config is
- * read. The other values a caller gives (`root`, `spa_try_files`, …) are interpolated
- * as text, so each is refused when it could end its directive or block.
+ * where it uses the placeholder. Beyond those, a placeholder in `extra_locations`,
+ * `http_directives`, or a `spa_headers` value uses `{{domain}}` or `{{port}}`, and any
+ * other is a structural error when the config is read. The other values a caller gives
+ * (`root`, `spa_try_files`, …) are interpolated as text, so each is refused when it
+ * could end its directive or block.
  *
  * Recipes are imported at config eval time inside zap's sandboxed config eval
  * (`gro eval`), which has no network, no writes, and no environment, and where
@@ -453,6 +455,21 @@ export interface NginxSpaSiteOptions extends LimitConnOptions {
 	 */
 	spa_try_files?: string;
 	/**
+	 * Further response headers on `location /` — the HTML, prerendered pages and the
+	 * SPA shell — as `[name, value]` pairs, each rendered
+	 * `add_header <name> "<value>" always;` after `Cache-Control` and before the
+	 * security set. For a header the HTML alone
+	 * needs: `Vary: Cookie, Accept-Language` on a site that serves one URL in several
+	 * languages, say. Defaults to none.
+	 *
+	 * A name is a header token (letters, digits, `-`) and none of the headers the
+	 * block already sets (`Cache-Control` and the security set) or an earlier entry
+	 * names, compared without case. A value is non-empty and holds no `"`, `\`, `$`,
+	 * line break, or NUL, as `csp` is held: inside the quoted value the first three end
+	 * it or read as an escape or an nginx variable.
+	 */
+	spa_headers?: ReadonlyArray<readonly [name: string, value: string]>;
+	/**
 	 * `error_page 404 <target>;` in the HTTPS server, e.g. `'/404.html'`, held to the
 	 * rule `spa_try_files` is. Emitted only when set.
 	 */
@@ -467,6 +484,17 @@ export interface NginxSpaSiteOptions extends LimitConnOptions {
 	 * one) that sets `add_header` with no `Content-Security-Policy` is refused.
 	 */
 	extra_locations?: string;
+	/**
+	 * http-context directives rendered at the top of the site file, above its `server`
+	 * blocks — a `map` whose variable `spa_try_files`, `error_page_404`, or an
+	 * `extra_locations` block reads, say. Kept in the site's own file so the directives
+	 * and what reads them are written, and checked by `nginx -t`, together. Verbatim,
+	 * like `extra_locations` (no leading or trailing blank lines); a `server` or
+	 * `location` block in it is refused, since neither belongs in http context. Its
+	 * names share the http context with every other site on the host, so prefix them
+	 * with the site's own. Emitted only when set and non-empty.
+	 */
+	http_directives?: string;
 	/**
 	 * ACME HTTP-01 challenge webroot for the redirect server, one word as `root` is.
 	 * Defaults to `/var/www/certbot`.
@@ -821,6 +849,69 @@ const assert_nginx_word = (recipe: string, field: string, value: string): void =
 	}
 };
 
+/**
+ * The headers `location /` sets itself, by lowercase name: `Cache-Control` and the
+ * security set, read off `site_security_header_directives` so the two can't drift (HSTS
+ * included, refused even on a site with `hsts: false`, whose HTML alone shouldn't
+ * carry it). A `spa_headers` entry naming one would send it twice.
+ */
+const SPA_OWN_HEADERS: ReadonlySet<string> = new Set([
+	'cache-control',
+	...site_security_header_directives({ csp: 'x', hsts: {} }).map((directive) =>
+		directive.split(' ')[1]!.toLowerCase()
+	)
+]);
+
+/** A header name `spa_headers` takes: a token of letters, digits, and `-`. */
+const HEADER_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
+
+/**
+ * Refuse a `spa_headers` entry whose name isn't a header token, is one `location /`
+ * sets itself, or repeats an earlier entry's (`seen`, lowercase), or whose value is
+ * empty or holds what would end the quoted value or read as an escape or a variable
+ * there.
+ */
+const assert_spa_header = (name: unknown, value: unknown, i: number, seen: Set<string>): void => {
+	if (typeof name !== 'string' || !HEADER_NAME.test(name)) {
+		throw new Error(
+			`nginx_site_core: spa_headers[${i}] name ${JSON.stringify(name)} must be a header name of letters, digits, and \`-\``
+		);
+	}
+	const lower = name.toLowerCase();
+	if (SPA_OWN_HEADERS.has(lower)) {
+		throw new Error(
+			`nginx_site_core: spa_headers[${i}] names ${name}, which location / already sets, so it would be sent twice`
+		);
+	}
+	if (seen.has(lower)) {
+		throw new Error(
+			`nginx_site_core: spa_headers[${i}] names ${name} again, so it would be sent twice; give one entry with the whole value`
+		);
+	}
+	seen.add(lower);
+	if (typeof value !== 'string' || value.trim() === '' || /["\\\r\n$\0]/.test(value)) {
+		throw new Error(
+			`nginx_site_core: spa_headers[${i}] (${name}) value ${JSON.stringify(value)} must be non-empty with no \`"\`, \`\\\`, \`$\`, line break, or NUL: the first three end the quoted header value or read as an escape or an nginx variable there`
+		);
+	}
+};
+
+/**
+ * Refuse `http_directives` holding a `server` or `location` block: the site file's top is
+ * http context, where neither belongs (a `server` there would be a site of its own,
+ * outside every guarantee this recipe makes).
+ */
+const assert_http_directives = (http_directives: string): void => {
+	for (const block of nginx_blocks(http_directives)) {
+		const word = block.head.split(' ')[0];
+		if (word === 'server' || word === 'location') {
+			throw new Error(
+				`nginx_site_core: http_directives holds a \`${block.head}\` block, which doesn't belong in http context: give an app location through extra_locations`
+			);
+		}
+	}
+};
+
 /** What a `client_max_body_size` must be: a number, optionally `k`, `m`, or `g` (any case). */
 const NGINX_BODY_SIZE = /^[0-9]+[kKmMgG]?$/;
 
@@ -875,11 +966,12 @@ function ssl_params_lines(
  * proxy (with WebSocket upgrade headers + `Authorization` forward + timeouts),
  * a limited `/health`, the limited `/ready` readiness check (what a `zap deploy` health gate polls),
  * the immutable `/_app` static block, any `extra_locations`, an
- * optional `error_page 404`, and the SPA catch-all `location /` (no-cache +
- * the `try_files` fallback) — plus the
+ * optional `error_page 404`, and the SPA catch-all `location /` (no-cache, any
+ * `spa_headers`, the `try_files` fallback) — plus the
  * HTTP→HTTPS redirect `server` block (ACME challenge served plain, everything
  * else 301'd), and, for any `redirect_domains`, an HTTPS `server` that 301s them
- * to `{{domain}}`, sending the same HSTS header. The app shape it serves, and what it
+ * to `{{domain}}`, sending the same HSTS header. Any `http_directives` go first,
+ * above the servers. The app shape it serves, and what it
  * leaves to the backend, are in the module doc.
  *
  * Neither server is a `default_server`: the `*_nginx_catch_all` recipes add one that
@@ -903,9 +995,12 @@ function ssl_params_lines(
  * if `client_max_body_size_comment` holds a line break, if a literal
  * `redirect_domains` entry is not a host name, if an
  * `extra_locations` block sets `add_header` with no non-empty
- * `Content-Security-Policy`, if a `redirect_domains` entry carrying a reference holds a
- * placeholder, or if another input writes a `redirect_domain_<i>` placeholder such an
- * entry fills
+ * `Content-Security-Policy`, if a `spa_headers` entry names a header that isn't a
+ * token, that `location /` sets, or that an earlier entry names, or has an empty value
+ * or one holding a `"`, a `\`, a `$`, a line break, or a NUL, if `http_directives`
+ * holds a `server` or `location` block, if a `redirect_domains` entry carrying a
+ * reference holds a placeholder, or if another input writes a `redirect_domain_<i>`
+ * placeholder such an entry fills
  */
 export function nginx_site_core(options: NginxSiteCoreOptions): NginxSiteContent {
 	const {
@@ -923,8 +1018,10 @@ export function nginx_site_core(options: NginxSiteCoreOptions): NginxSiteContent
 		conn_per_address,
 		conn_total,
 		spa_try_files = '$uri $uri/index.html /200.html',
+		spa_headers = [],
 		error_page_404,
 		extra_locations,
+		http_directives,
 		acme_webroot = '/var/www/certbot',
 		redirect_domains = []
 	} = options;
@@ -986,6 +1083,20 @@ ${client_max_body_size_comment_line}    client_max_body_size ${client_max_body_s
 ${extra_locations}
 `;
 
+	// The HTML's own headers, after `Cache-Control` in `location /`.
+	const spa_header_names = new Set<string>();
+	const spa_header_lines = spa_headers
+		.map(([name, value], i) => {
+			assert_spa_header(name, value, i, spa_header_names);
+			return `        add_header ${name} "${value}" always;\n`;
+		})
+		.join('');
+
+	// http-context directives: the verbatim content and a blank line, above the
+	// servers. Nothing when omitted or empty.
+	if (http_directives) assert_http_directives(http_directives);
+	const http_directives_block = http_directives ? `${http_directives}\n\n` : '';
+
 	// `error_page 404` in the HTTPS server: its own paragraph with surrounding
 	// blank lines, nothing when omitted.
 	const error_page_block =
@@ -1028,7 +1139,7 @@ ${security_headers('    ', hsts)}
 }
 `;
 
-	const template = `# Main HTTPS server
+	const template = `${http_directives_block}# Main HTTPS server
 server {
     listen 443 ssl${http2_param};
     listen [::]:443 ssl${http2_param};
@@ -1152,7 +1263,7 @@ ${error_page_block}
         # its own, so the security headers + CSP must be repeated here — this is
         # the HTML (prerendered routes and the SPA shell), where they matter most.
         add_header Cache-Control "no-cache, must-revalidate" always;
-${security_headers('        ', hsts, csp)}
+${spa_header_lines}${security_headers('        ', hsts, csp)}
         # Serve prerendered route HTML when present (a real <title> and content,
         # for SEO); fall back to the SPA shell for client-side routes.
         try_files ${spa_try_files};

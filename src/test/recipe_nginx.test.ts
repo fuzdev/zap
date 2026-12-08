@@ -1159,3 +1159,89 @@ test('the header helpers take the site hsts with no default, so a block matches 
 		assert.include(site, `        ${directive}\n`);
 	}
 });
+
+test('spa_headers render in location / after Cache-Control, before the security set', () => {
+	const site = build_site({
+		root: '/srv/build',
+		csp: CSP,
+		spa_headers: [['Vary', 'Cookie, Accept-Language']]
+	});
+	const catchall = site.slice(site.indexOf('    location / {'));
+	const vary = catchall.indexOf('        add_header Vary "Cookie, Accept-Language" always;\n');
+	assert.ok(vary > catchall.indexOf('Cache-Control'), 'after Cache-Control');
+	assert.ok(vary < catchall.indexOf('Content-Security-Policy'), 'before the security set');
+	assert.equal(site.match(/add_header Vary/g)?.length, 1, 'only in location /');
+});
+
+test('spa_headers default to none', () => {
+	const site = build_site({ root: '/srv/build', csp: CSP });
+	assert.ok(!site.includes('Vary'), 'no extra header by default');
+});
+
+test('spa_headers refuse a malformed name, a header location / sets, and a breaking value', () => {
+	const cases: Array<[readonly [string, string], RegExp]> = [
+		[['Bad Name', 'x'], /must be a header name/],
+		[['', 'x'], /must be a header name/],
+		[['cache-control', 'no-store'], /already sets/],
+		[['Content-Security-Policy', "default-src 'none'"], /already sets/],
+		[['Vary', ''], /must be non-empty/],
+		[['Vary', 'Cookie"; add_header X "y'], /must be non-empty with no/],
+		[['Vary', '$http_cookie'], /must be non-empty with no/],
+		[['Vary', 'a\nb'], /must be non-empty with no/]
+	];
+	for (const [header, pattern] of cases) {
+		assert.throws(
+			() => build_site({ root: '/srv/build', csp: CSP, spa_headers: [header] }),
+			pattern,
+			JSON.stringify(header)
+		);
+	}
+});
+
+test('http_directives render verbatim above the servers', () => {
+	const map = `map $cookie_app_locale $app_locale_prefix {
+    default "";
+    es /es;
+}`;
+	const site = build_site({ root: '/srv/build', csp: CSP, http_directives: map });
+	assert.ok(site.startsWith(`${map}\n\n# Main HTTPS server\nserver {`), site.slice(0, 200));
+});
+
+test('http_directives are omitted by default', () => {
+	const site = build_site({ root: '/srv/build', csp: CSP });
+	assert.ok(site.startsWith('# Main HTTPS server\n'), 'the site starts at its server');
+});
+
+test('http_directives refuse a server or location block', () => {
+	for (const directives of [
+		'server {\n    listen 80;\n}',
+		'map $a $b { default 1; }\nserver { listen 81; }',
+		'location / { return 404; }'
+	]) {
+		assert.throws(
+			() => build_site({ root: '/srv/build', csp: CSP, http_directives: directives }),
+			/doesn't belong in http context/,
+			directives
+		);
+	}
+});
+
+test('spa_headers refuse a name given twice, compared without case', () => {
+	assert.throws(
+		() =>
+			build_site({
+				root: '/srv/build',
+				csp: CSP,
+				spa_headers: [
+					['Vary', 'Cookie'],
+					['vary', 'Accept-Language']
+				]
+			}),
+		/names vary again/
+	);
+});
+
+test('an empty http_directives is omitted', () => {
+	const site = build_site({ root: '/srv/build', csp: CSP, http_directives: '' });
+	assert.ok(site.startsWith('# Main HTTPS server\n'), 'the site starts at its server');
+});

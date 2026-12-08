@@ -115,7 +115,11 @@ plain), sets the security headers and the CSP, rate-limits `/api`, `/health`, an
 client's address in `X-Forwarded-For`. The rest is the backend's:
 authentication, tighter per-route limits (on a login, say), refusing a
 credential where it shouldn't be used, and trusting `X-Forwarded-For` only from
-the loopback hop. An app with other routes adds them through `extra_locations`.
+the loopback hop. An app with other routes adds them through `extra_locations`,
+headers its HTML alone needs through `spa_headers` (a `Vary` on a site serving one
+URL in several languages), and http-context directives its locations read (a
+`map`) through `http_directives`, written at the top of the site's own file so
+`nginx -t` checks them with what reads them.
 
 `hsts` sets the `Strict-Transport-Security` header, the redirect server's
 included: by default `max-age` a year and no `includeSubDomains`.
@@ -140,8 +144,11 @@ config's structure: `root`, `acme_webroot`, `spa_try_files`, and
 `error_page_404` hold no `;`, `{`, `}`, quote, `#`, `\`, tab, line break, or NUL
 (and the first two no blank), `client_max_body_size` is a size such as `4m`,
 `api_burst` a whole number, a literal `redirect_domains` entry a host name, and
-`client_max_body_size_comment` one line. `extra_locations` is nginx config by
-design and goes in as written.
+`client_max_body_size_comment` one line. A `spa_headers` name is a header
+token other than one `location /` sets itself (`Cache-Control` and the security
+set) or an earlier entry names, and its value holds what `csp` may. `extra_locations` and `http_directives`
+are nginx config by design and go in as written, but `http_directives` holding a
+`server` or `location` block is refused.
 
 ## Writing your own
 
