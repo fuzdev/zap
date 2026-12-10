@@ -1,6 +1,6 @@
 # zap ↯
 
-[<img src="https://zap.fuz.dev/logo.svg" alt="a friendly orange spider haloed by lightning bolts" align="right" width="192" height="192">](https://zap.fuz.dev/)
+[<img src="static/logo.svg" alt="a friendly orange spider haloed by lightning bolts" align="right" width="192" height="192">](https://zap.fuz.dev/)
 
 > convergent machine-state management: set up and ship to Linux machines from TypeScript ↯ pre-alpha
 
