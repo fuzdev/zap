@@ -419,7 +419,7 @@ describe('fuz_app env recipes', () => {
 				config_dir: ENV_HOSTILE,
 				port: '4040',
 				cookie_keys: env_ref('SECRET_FUZ_COOKIE_KEYS')
-			}).template + fuz_app_trusted_proxies({ env_prefix: 'FORGE', value: ENV_HOSTILE })
+			}).template + fuz_app_trusted_proxies({ value: ENV_HOSTILE })
 		);
 		const init = join(dir, 'init');
 		writeFileSync(
@@ -443,7 +443,7 @@ describe('fuz_app env recipes', () => {
 				['sudo', 'DATABASE_URL=postgres://app@/app?host=/run/postgresql'],
 				['sudo', 'SECRET_FUZ_COOKIE_KEYS={{cookie_keys}}'],
 				['sudo', `FUZ_BOOTSTRAP_TOKEN_PATH=${ENV_HOSTILE}/secret_bootstrap_token`],
-				['sudo', `FUZ_FORGE_TRUSTED_PROXIES=${ENV_HOSTILE}`]
+				['sudo', `FUZ_TRUSTED_PROXIES=${ENV_HOSTILE}`]
 			]
 		);
 	});
@@ -465,19 +465,9 @@ describe('fuz_app env recipes', () => {
 				);
 			}
 			assert.throws(
-				() => fuz_app_trusted_proxies({ env_prefix: 'FORGE', value: bad }),
+				() => fuz_app_trusted_proxies({ value: bad }),
 				/fuz_app_trusted_proxies: value .* must hold no ' or line break/,
 				JSON.stringify(bad)
-			);
-		}
-	});
-
-	test('an env_prefix that is not part of a name is refused', () => {
-		for (const env_prefix of ['', 'A B', 'X=1\nY', 'A-B']) {
-			assert.throws(
-				() => fuz_app_trusted_proxies({ env_prefix }),
-				/fuz_app_trusted_proxies: env_prefix/,
-				env_prefix
 			);
 		}
 	});

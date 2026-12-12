@@ -9,9 +9,9 @@
  * re-typing security-relevant prose that must converge:
  *
  * - `fuz_app_env_base` — the common header through `FUZ_BOOTSTRAP_TOKEN_PATH`.
- * - `fuz_app_trusted_proxies` — the `FUZ_<infix>_TRUSTED_PROXIES` stanza (the
+ * - `fuz_app_trusted_proxies` — the `FUZ_TRUSTED_PROXIES` stanza (the
  *   comment explaining why a missing value collapses per-IP rate limits and
- *   ruins `audit_log.ip`), keyed by the service's env-var infix.
+ *   ruins `audit_log.ip`).
  *
  * ## Templating boundary
  *
@@ -82,9 +82,6 @@ const env_file_value = (recipe: string, field: string, value: string): void => {
  * reads as structure (`@`, `/`, `?`, `%`, `:`), which would point it elsewhere.
  */
 const URL_NAME = /^[A-Za-z0-9_.-]+$/;
-
-/** What `env_prefix` must be: part of an environment variable's name. */
-const ENV_NAME_PART = /^[A-Za-z0-9_]+$/;
 
 /** Options for `fuz_app_env_base`. */
 export interface FuzAppEnvBaseOptions {
@@ -219,14 +216,13 @@ FUZ_BOOTSTRAP_TOKEN_PATH=${single_quote(`${config_dir}/secret_bootstrap_token`)}
 
 /** Options for `fuz_app_trusted_proxies`. */
 export interface FuzAppTrustedProxiesOptions {
-	/** The service infix in `FUZ_<infix>_TRUSTED_PROXIES`, e.g. `'FORGE'`. */
-	env_prefix: string;
 	/** The trusted proxy address(es). Defaults to `'127.0.0.1'` (the loopback nginx hop). */
 	value?: string;
 }
 
 /**
- * Build the `FUZ_<infix>_TRUSTED_PROXIES` env stanza (comment + var line).
+ * Build the `FUZ_TRUSTED_PROXIES` env stanza (comment + var line), the one
+ * name every server on the fuz spine reads.
  *
  * The comment is the load-bearing rationale: without the var, the backend
  * attributes every request to `127.0.0.1` (nginx's loopback address), so per-IP
@@ -234,22 +230,15 @@ export interface FuzAppTrustedProxiesOptions {
  *
  * @returns the stanza text, terminated by a trailing newline.
  */
-export function fuz_app_trusted_proxies(options: FuzAppTrustedProxiesOptions): string {
-	const { env_prefix, value = '127.0.0.1' } = options;
+export function fuz_app_trusted_proxies(options: FuzAppTrustedProxiesOptions = {}): string {
+	const { value = '127.0.0.1' } = options;
 	env_file_value('fuz_app_trusted_proxies', 'value', value);
-	if (!ENV_NAME_PART.test(env_prefix)) {
-		throw new Error(
-			`fuz_app_trusted_proxies: env_prefix ${JSON.stringify(
-				env_prefix
-			)} must be letters, digits, or \`_\`, because it is part of a variable's name.`
-		);
-	}
 
 	return `# Trust the loopback nginx reverse proxy so the backend resolves the real
 # client IP from X-Forwarded-For (nginx connects from 127.0.0.1). Without this
 # every request is attributed to 127.0.0.1 — per-IP rate limits collapse into a
 # single shared bucket and audit_log.ip is useless. nginx is the only hop and
 # sets X-Forwarded-For to the client's address.
-FUZ_${env_prefix}_TRUSTED_PROXIES=${single_quote(value)}
+FUZ_TRUSTED_PROXIES=${single_quote(value)}
 `;
 }

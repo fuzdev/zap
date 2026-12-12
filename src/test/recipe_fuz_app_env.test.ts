@@ -63,29 +63,22 @@ test('fuz_app_env_base interpolates user/service/config_dir', () => {
 });
 
 test('fuz_app_trusted_proxies reproduces the loopback-proxy stanza byte-for-byte', () => {
-	const stanza = fuz_app_trusted_proxies({ env_prefix: 'FORGE' });
+	const stanza = fuz_app_trusted_proxies();
 
 	const expected = `# Trust the loopback nginx reverse proxy so the backend resolves the real
 # client IP from X-Forwarded-For (nginx connects from 127.0.0.1). Without this
 # every request is attributed to 127.0.0.1 — per-IP rate limits collapse into a
 # single shared bucket and audit_log.ip is useless. nginx is the only hop and
 # sets X-Forwarded-For to the client's address.
-FUZ_FORGE_TRUSTED_PROXIES='127.0.0.1'
+FUZ_TRUSTED_PROXIES='127.0.0.1'
 `;
 
 	assert.equal(stanza, expected);
 });
 
-test('fuz_app_trusted_proxies keys the var by env_prefix and honors a value override', () => {
+test('fuz_app_trusted_proxies honors a value override', () => {
 	assert.ok(
-		fuz_app_trusted_proxies({ env_prefix: 'WEB' }).includes("FUZ_WEB_TRUSTED_PROXIES='127.0.0.1'"),
-		'env_prefix infix'
-	);
-	assert.ok(
-		fuz_app_trusted_proxies({
-			env_prefix: 'FORGE',
-			value: '10.0.0.1'
-		}).includes("FUZ_FORGE_TRUSTED_PROXIES='10.0.0.1'"),
+		fuz_app_trusted_proxies({ value: '10.0.0.1' }).includes("FUZ_TRUSTED_PROXIES='10.0.0.1'"),
 		'value override'
 	);
 });
