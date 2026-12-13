@@ -20,8 +20,8 @@ as a versioned release with a health check and rollback.
 
 Think Terraform's plan-then-apply for the inside of a machine: one Rust binary
 beside `gro`, the runtime that evaluates your config, with no agent on the host,
-no server, no state backend, over SSH or on your own laptop.
-Debian/Ubuntu and Alpine.
+no server, no state backend, over SSH or on your own device.
+Includes support for Debian/Ubuntu and Alpine, requests are welcome.
 
 ```ts
 // zap.ts

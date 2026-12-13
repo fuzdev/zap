@@ -70,7 +70,8 @@ plan_hash: d317a15e82f2f1117f0d9fa1fdafc079b70f9e3ac5e3103c4b3333f1b6afeab0
 		</p>
 		<p class="text-align:center width_atmost_sm text_70">
 			Convergent machine-state management: a Rust binary and Gro's sandboxed runtime, no agent, no
-			server, no state backend. Over SSH or on your own laptop. Debian/Ubuntu and Alpine. Pre-alpha.
+			server, no state backend. Over SSH or on your own device. Includes support for Debian/Ubuntu
+			and Alpine, requests are welcome. Pre-alpha.
 		</p>
 		<div class="row gap_md">
 			<a href={resolve('/docs/introduction')} class="panel px_xl py_md font_size_lg">
