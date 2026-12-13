@@ -1,0 +1,1 @@
+export{t as component}from"../chunks/BQik_4_9.js";
