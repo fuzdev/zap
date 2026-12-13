@@ -1,7 +1,7 @@
 {
   "name": "@fuzdev/zap",
   "version": "0.5.0",
-  "description": "convergent machine-state management: set up and ship to Linux machines from TypeScript",
+  "description": "convergent machine-state management in Rust: set up and ship to Linux machines from sandboxed TypeScript configs",
   "glyph": "↯",
   "logo": "logo.svg",
   "logo_alt": "a friendly orange spider haloed by lightning bolts",

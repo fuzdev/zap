@@ -2,7 +2,7 @@
 
 [<img src="static/logo.svg" alt="a friendly orange spider haloed by lightning bolts" align="right" width="192" height="192">](https://zap.fuz.dev/)
 
-> convergent machine-state management: set up and ship to Linux machines from TypeScript ↯ pre-alpha
+> convergent machine-state management in Rust: set up and ship to Linux machines from sandboxed TypeScript configs ↯ pre-alpha
 
 > ⚠️ **Not ready for production.** Pre-alpha with one maintainer: the schema and
 > CLI change without compatibility layers. Read

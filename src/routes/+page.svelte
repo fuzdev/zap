@@ -55,7 +55,7 @@ plan_hash: d317a15e82f2f1117f0d9fa1fdafc079b70f9e3ac5e3103c4b3333f1b6afeab0
 </script>
 
 <svelte:head>
-	<title>zap — set up and ship to Linux machines from TypeScript</title>
+	<title>zap — set up and ship to Linux machines from a TypeScript config</title>
 </svelte:head>
 
 <main>

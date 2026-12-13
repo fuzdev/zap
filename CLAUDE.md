@@ -1,6 +1,6 @@
 # zap ↯
 
-> convergent machine-state management: set up and ship to Linux machines from TypeScript
+> convergent machine-state management in Rust: set up and ship to Linux machines from sandboxed TypeScript configs
 > describe → detect → plan → apply → observe.
 
 **Package**: `@fuzdev/zap` | **Domain**: zap.fuz.dev (docs site) | **CLI**: `zap` |
