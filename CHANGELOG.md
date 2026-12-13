@@ -1,5 +1,13 @@
 # @fuzdev/zap
 
+## 0.5.0
+
+### Minor Changes
+
+- feat: `fuz_app_trusted_proxies` writes `FUZ_TRUSTED_PROXIES`, the one trusted-proxy variable every server on the fuz spine reads ([d6cd0dc](https://github.com/fuzdev/zap/commit/d6cd0dc))
+  
+  - breaking: `env_prefix` is gone, and its options object is optional (`fuz_app_trusted_proxies()`, or `{value}` to name other proxies); the stanza's variable is `FUZ_TRUSTED_PROXIES` in place of `FUZ_<infix>_TRUSTED_PROXIES`. A config drops `env_prefix` from its call and deploys against a server binary that reads the new name
+
 ## 0.4.0
 
 ### Minor Changes
