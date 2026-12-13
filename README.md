@@ -68,8 +68,8 @@ plan_hash: d317a15e82f2f1117f0d9fa1fdafc079b70f9e3ac5e3103c4b3333f1b6afeab0
 
 Point the target at a host instead and the same config converges a server.
 
-Zap is part of the Fuz stack
-([fuz.dev](https://www.fuz.dev/), [@fuzdev](https://github.com/fuzdev)).
+Zap is part of the [Fuz stack](https://www.fuz.dev/stack)
+([intro post](https://www.fuz.dev/blog/1-fuz-is-a-free-software-stack-for-human-agency), [@fuzdev](https://github.com/fuzdev)).
 
 AI disclosure: this codebase is LLM-generated with uneven human review.
 
