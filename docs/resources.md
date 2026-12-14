@@ -275,9 +275,10 @@ a failed download fails the step and nothing runs.
 
 ```ts
 zap.installer({
-	id: 'deno',
-	url: 'https://deno.land/install.sh',
-	check: '~/.deno/bin/deno',
+	id: 'rustup',
+	url: 'https://sh.rustup.rs',
+	check: '~/.cargo/bin/rustup',
+	shell: 'sh -s -- -y',
 });
 ```
 

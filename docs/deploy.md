@@ -25,12 +25,12 @@ export default (zap) => {
 
 	zap.deploy({
 		build: 'gro build',
-		artifacts: ['build/', 'dist_artifacts/'],
+		artifacts: ['build/', 'package.json', 'package-lock.json'],
 		path: '/home/app/app',
 		releases: 5,
 		service: 'app',
 		shared: ['.env.production'],
-		prepare: ['deno cache server.js'],
+		prepare: ['npm ci --omit=dev'],
 		health: {domain: zap.env('DEPLOY_DOMAIN'), path: '/health', attempts: 15, interval_ms: 2000},
 	});
 };
@@ -219,7 +219,7 @@ deploy — target {env:DEPLOY_HOST} (dry-run)
   - Build application (build)
       local$ gro build
   - Create tarball (tarball)
-      local$ tar -czf "$ZAP_DEPLOY_ARCHIVE" -- 'build/' 'dist_artifacts/'
+      local$ tar -czf "$ZAP_DEPLOY_ARCHIVE" -- 'build/' 'package.json' 'package-lock.json'
       writes $ZAP_DEPLOY_ARCHIVE: a file in a private directory of this run, removed when it ends
   - Upload tarball (upload)
       the archive → target:/home/app/app/.zap-deploy-app-3f2a9c1e7b04.tar.gz (as the connecting user, mode 600, checked against its SHA-512)
@@ -227,7 +227,7 @@ deploy — target {env:DEPLOY_HOST} (dry-run)
       app: /home/app/app
       replaces: 8d41e0a6c2f9 — `current` must still name it
       links: shared/.env.production
-      prepare: deno cache server.js
+      prepare: npm ci --omit=dev
       keeps: 5 releases, counting this one and 8d41e0a6c2f9
       target script (its stdin: the archive's SHA-512):
         set -e

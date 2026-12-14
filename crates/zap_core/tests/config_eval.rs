@@ -297,7 +297,6 @@ const CLOSED_SOURCES: &[(&str, &str, &str)] = &[
         RANDOM,
     ),
     // Facts of this process or machine.
-    ("Deno.memoryUsage()", "Deno.memoryUsage()", MACHINE),
     ("process.memoryUsage()", "process.memoryUsage()", MACHINE),
     ("process.cpuUsage()", "process.cpuUsage()", MACHINE),
     (
@@ -326,8 +325,8 @@ const CLOSED_SOURCES: &[(&str, &str, &str)] = &[
 /// The rows of [`CLOSED_SOURCES`] `gro` refuses before the driver's tables can, or
 /// doesn't have at all, and what each says there: its own clock refusal for
 /// `performance`, its refusal of code generation from strings, and a `ReferenceError`
-/// for a global it lacks. The driver keeps the entries for the Deno form of the
-/// wrapper (`builder.js`), whose tables it shares.
+/// for a global it lacks. The driver keeps the entries, so a global `gro` comes to have
+/// is refused.
 const GRO_SAYS: &[(&str, &str)] = &[
     ("(0, eval)('Date.now()')", CODE_GENERATION),
     ("new Function('return new Date()')()", CODE_GENERATION),
@@ -381,7 +380,6 @@ const GRO_SAYS: &[(&str, &str)] = &[
         "URL.createObjectURL(new Blob(['x']))",
         "Blob is not defined",
     ),
-    ("Deno.memoryUsage()", "Deno is not defined"),
     ("process.memoryUsage()", "process is not defined"),
     ("process.cpuUsage()", "process is not defined"),
     ("process.threadCpuUsage()", "process is not defined"),
@@ -398,12 +396,6 @@ const GRO_SAYS: &[(&str, &str)] = &[
 
 /// What V8 says of code generation from strings, which `gro` turns off.
 const CODE_GENERATION: &str = "Code generation from strings disallowed for this context";
-
-/// Closed sources Deno has only behind an `unstable` flag, as each is shown, and `gro`
-/// not at all: the driver's entry for it is skipped, and stays for the Deno form of the
-/// wrapper. The `zap` binary's `config_sandbox_cli` test shows a working directory's
-/// `deno.json` listing the flag doesn't bring it back.
-const CLOSED_BEHIND_A_FLAG: &[&str] = &["Deno.openKv()"];
 
 const CLOCK: &str = "reads the clock, so the config would declare something else each time it \
     runs; write the date or time it needs as a literal with its offset \
@@ -486,8 +478,7 @@ export default (zap) => {{
 }
 
 /// Every entry of the wrapper's tables of closed sources is exercised by a row of
-/// [`CLOSED_SOURCES`] or named in [`CLOSED_BEHIND_A_FLAG`], so an entry can't be added —
-/// or lost — without the test of it.
+/// [`CLOSED_SOURCES`], so an entry can't be added without the test of it.
 #[test]
 fn every_closed_source_has_a_row() {
     let wrapper = zap_core::config::DRIVER_JS;
@@ -496,12 +487,11 @@ fn every_closed_source_has_a_row() {
     // A row is an entry's when it leads with the entry's whole name: the name itself, or
     // the name and then what was wrong with the call (` with no date`).
     let tested = |name: &str| {
-        CLOSED_BEHIND_A_FLAG.contains(&name)
-            || CLOSED_SOURCES.iter().any(|(_, shown, _)| {
-                shown
-                    .strip_prefix(name)
-                    .is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
-            })
+        CLOSED_SOURCES.iter().any(|(_, shown, _)| {
+            shown
+                .strip_prefix(name)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+        })
     };
     let mut entries = 0;
     for line in tables.lines().map(str::trim) {
@@ -529,17 +519,9 @@ fn every_closed_source_has_a_row() {
     // The tables were read: a change to their layout that this parse no longer follows
     // would otherwise pass with nothing checked.
     assert!(
-        entries >= 30,
+        entries >= 28,
         "read only {entries} entries of the wrapper's tables"
     );
-    // A name excused from a row here is an entry of the tables: one that was removed
-    // from them, or renamed, is no longer closed by anything.
-    for name in CLOSED_BEHIND_A_FLAG {
-        assert!(
-            tables.contains(&format!("'{name}'")),
-            "`{name}` is excused from a row and is in none of the wrapper's tables"
-        );
-    }
 }
 
 /// A config that reads a closed source without catching the error is no config: the

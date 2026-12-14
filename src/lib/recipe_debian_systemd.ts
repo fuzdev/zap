@@ -6,7 +6,7 @@
  * model (the two share only the broad options shape, not content).
  *
  * `hardened_systemd_unit` builds the unit-file text for a long-running network
- * service (a compiled Rust daemon, a Deno process, or any comparable service that
+ * service (a compiled Rust daemon, a Node process, or any comparable service that
  * talks to a local PostgreSQL). It captures a security-hardening directive set
  * that server configs otherwise copy by hand —
  * `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome=read-only`, the
@@ -49,15 +49,15 @@
  * The caller wraps the result in a file resource, e.g.
  * `zap.file({id: 'myapp-unit', path: '/etc/systemd/system/myapp.service', content: {type: 'inline', content: hardened_systemd_unit({...})}})`.
  *
- * ## Environment injection: `env_file` vs `--env`
+ * ## Environment injection: `env_file` vs `--env-file`
  *
  * Two ways to get env into the service, mutually exclusive in practice:
  *
  * - Set `env_file` to emit an `EnvironmentFile=` directive — systemd loads the
  *   file and the process reads its env (the compiled-binary path, where the
  *   daemon reads process env, not a file).
- * - Omit `env_file` and bake `--env=<path>` (or equivalent) into `exec_start`
- *   — the runtime loads the file itself (the Deno path), so no
+ * - Omit `env_file` and bake `--env-file=<path>` (or equivalent) into `exec_start`
+ *   — the runtime loads the file itself (the Node path), so no
  *   `EnvironmentFile=` line is emitted at all.
  *
  * @module
@@ -101,7 +101,7 @@ export interface HardenedSystemdUnitOptions {
 	read_write_paths: Array<string>;
 	/**
 	 * `EnvironmentFile=` — emitted only when set. Leave unset when `exec_start`
-	 * injects env itself (e.g. Deno's `--env=`); see the module doc.
+	 * injects env itself (e.g. Node's `--env-file=`); see the module doc.
 	 */
 	env_file?: string;
 	/** `After=` units. Defaults to `['network.target']`; add `'postgresql.service'` for an app on a local database. */
@@ -344,7 +344,7 @@ export function hardened_systemd_unit(options: HardenedSystemdUnitOptions): stri
 	}
 
 	// `EnvironmentFile=` is emitted only when `env_file` is set; otherwise the
-	// runtime injects env via `exec_start` (e.g. Deno's `--env=`).
+	// runtime injects env via `exec_start` (e.g. Node's `--env-file=`).
 	const environment_file_line = env_file === undefined ? '' : `EnvironmentFile=${env_file}\n`;
 
 	// The per-host sandboxing-rationale comment sits between `PrivateTmp=true` and

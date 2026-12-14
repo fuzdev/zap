@@ -37,11 +37,11 @@ A map; each module's `//!` doc and its items' rustdoc are the detail.
   `result_table.rs` (the timed table of what a wetrun ran, apply's and deploy's,
   and the duration format of it and of their verdict lines).
 - `config` (`config/`) — `eval` (`eval_config`: the raw `fuz_eval` call with
-  `DRIVER_JS` read from `builder_fgro.js`, `map_eval_error` onto Zap's `Error`, the
+  `DRIVER_JS` read from `driver.js`, `map_eval_error` onto Zap's `Error`, the
   `ZapConfig` parse), `eval_cache` (`eval_cached`, the L0 eval cache every command
   core goes through: a manifest from gro's module graph, re-validated on lookup),
   and `gro` (the `--gro` / `ZAP_GRO` setting, the lock's toolchain pin, the pin
-  cache). `builder.js` and the driver's roles: `DRIVER_JS`'s rustdoc.
+  cache). What the driver is for: `DRIVER_JS`'s rustdoc.
 - `connection` (`connection/`) — the `Connection` enum (`Local` / `Ssh` / `Mock`):
   command runs, the native-first local file ops (`local_put.rs`: writes, directory
   creation, directory attributes) and the `sudo` scripts over SSH, and `observe/`,

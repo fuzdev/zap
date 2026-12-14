@@ -3,7 +3,7 @@
  * sibling of `recipe_debian_systemd.ts`'s `hardened_systemd_unit`.
  *
  * `hardened_openrc_service` builds the `/etc/init.d/<name>` script for a
- * long-running network service (a compiled Rust daemon, a Deno process, a fuz_app
+ * long-running network service (a compiled Rust daemon, a Node process, a fuz_app
  * server), driven by
  * `supervise-daemon` so OpenRC restarts it on failure.
  *

@@ -1,61 +1,44 @@
-// zap config eval wrapper, Deno form — the port of `builder_fgro.js` (beside this
-// file, the driver zap embeds and the source of truth) to a `deno run` subprocess
-// that evaluates `zap.ts`. zap doesn't run or embed this file: gro's eval
-// benchmark runs it for its Deno row, and zap_core's tests keep the code it shares
-// with the driver identical. A change to the driver is made here too. The config's
-// default export is invoked as a pure `(zap, ctx) => void`; the builder collects
-// declarations into plain JSON which the Rust parent parses into `zap_types::schema`.
+// zap's config eval driver — embedded in zap_core (`DRIVER_JS`) and written to the
+// stdin of `gro eval zap.ts --driver -`, which evaluates this module first, then the
+// config, then calls the default export below with the config's namespace. What that
+// returns is the eval's value, the JSON zap parses into `zap_types::schema`; once the
+// work still pending has run, gro calls `after_drain`, which can still fail the eval.
 //
-// Beyond collection it carries these responsibilities:
-//   1. Determinism — close the ambient inputs a config could read by mistake (the
-//      clock, randomness, facts of this process, state kept between runs), so the
-//      same config and the same files declare the same thing each time (the plan is
-//      a content-addressed fact).
-//   2. Scope — expose exactly the builder surface: one method per resource kind
-//      the schema has. A call to any other name is a `TypeError`, never an
-//      unknown kind collected.
-//   3. References — `zap.env(name)` hands the config a marked string, and every
-//      marked string in what the config declared is converted to its typed form
-//      before the JSON is written, so no marker leaves this process.
-//   4. Nothing lost — what a config declares is written, or the evaluation fails: the
-//      default export is awaited, the builder fails a call made after the declaration
-//      was read (unless the config suppresses the failure), and a declared value that
-//      JSON can't spell is an error naming where it sits, never a field dropped or a
-//      `null`.
+// A driver is import-free: it has the globals gro gives an eval and nothing else.
+// `console` writes every level to stderr, which leaves stdout to gro's envelope.
 //
-// Must stay in sync with `zap_types::schema` (the JSON it emits is parsed there).
+// Must stay in sync with `zap_types::schema` (the JSON it returns is parsed there).
 
 // --- 1. Determinism ---------------------------------------------------------
-// The sandbox flags seal out the network, writes, the environment and subprocesses
-// (authority). What is left is ambient: values a config can read with no permission
-// that differ from one run, or one machine, to the next. Each is closed here by a
-// table: the entry point throws, naming itself and what to write instead. The
-// originals are replaced where they are defined (a prototype, with its `constructor`
-// re-pointed), so one isn't recovered through `Object.getPrototypeOf` or a
-// `.constructor`. A replacement is as writable and configurable as what it replaces,
-// so code that assigns over an inherited method or a `constructor` still runs.
+// gro's sandbox seals out the network, writes, the environment and subprocesses
+// (authority), and gro itself refuses the clock and randomness and has no timers. What
+// this section adds is zap's own answer for ambient values, the ones that differ from
+// one run, or one machine, to the next: each is closed here by a table, whose entry
+// point throws, naming itself and what to write instead. The originals are replaced
+// where they are defined (a prototype, with its `constructor` re-pointed), so one isn't
+// recovered through `Object.getPrototypeOf` or a `.constructor`. A replacement is as
+// writable and configurable as what it replaces, so code that assigns over an inherited
+// method or a `constructor` still runs.
 //
-// Nothing here refuses what the runtime itself reads while it serves a config: a
-// refusal a warning or an import can trip blames the config for what it never did.
-// So the process ids stay readable (Node's warning and debug-log code reads them),
-// `Deno.noColor` is pinned to `true` (colour libraries test it as they load), and
-// `WeakRef` / `FinalizationRegistry` are inert stand-ins (generated WebAssembly
-// bindings build a registry as they load).
+// The tables name more than gro has. gro has no `process`, `navigator`, `File`,
+// `Worker`, or web storage, its `crypto` has no random functions, and it exposes no
+// `Crypto` or `Performance` constructor. A row whose owner or property is missing is
+// skipped, and gro's own error stands: `performance`'s members are refused in gro's
+// words, and a missing global is a `ReferenceError`. The rows stay so that such a global
+// would be refused if gro came to have it.
+//
+// `WeakRef` and `FinalizationRegistry` are inert stand-ins rather than refusals, since a
+// library may build one as it loads, and refusing that would blame the config for what
+// it never did.
 //
 // Not closed, because nothing is left to close: this machine's time zone and locale.
-// `fuz_eval` pins `TZ=UTC` and `LC_ALL=C` for the child, so a local `Date` reads UTC
-// and `Intl`, `toLocaleString()` and `navigator.language` answer the same on every
-// machine.
+// `fuz_eval` runs gro with `TZ=UTC` and gro pins the default locale to `en-US`, so a
+// local `Date`, `Intl`, and `toLocaleString()` answer the same on every machine.
 //
-// Not closed, by design: what a config reads from disk (file contents, directory
-// listings, mtimes, its own path) — reads are unrestricted, and a config that reads
-// a file declares what the file says. Not closed, and not closable from here: the
-// `node:` built-in modules a config can import (`node:crypto`, `node:vm`,
-// `node:worker_threads`, `node:v8`), whose exports are bindings this script can't
-// replace; the process ids (`Deno.pid`, `process.pid`, their `ppid`s, `process.title`);
-// facts of the Deno build (`Deno.build`, `Deno.version`, `navigator.userAgent`);
-// timers. This is a guard against a mistake, not a wall against a config written to
-// get around it.
+// Not closed, by design: where the config's own files are (`import.meta`, an error's
+// `stack`). A config reads no other file than the modules it imports, so what they say is
+// what it declares. This is a guard against a mistake, not a wall against a config
+// written to get around it; the wall is gro's sandbox.
 const WHY = {
 	clock:
 		'reads the clock, so the config would declare something else each time it runs; ' +
@@ -82,7 +65,7 @@ const refuse = (name, why) =>
 const replaced = (value) => ({value, writable: true, configurable: true, enumerable: false});
 
 // Functions that throw whenever they are called: [owner, property, shown as, why].
-// An owner this Deno doesn't have is skipped.
+// An owner gro doesn't have is skipped.
 const CLOSED_FUNCTIONS = [
 	[() => Math, 'random', 'Math.random()', 'random'],
 	[() => Crypto.prototype, 'getRandomValues', 'crypto.getRandomValues()', 'random'],
@@ -98,8 +81,6 @@ const CLOSED_FUNCTIONS = [
 	[() => Temporal.Now, 'zonedDateTimeISO', 'Temporal.Now.zonedDateTimeISO()', 'clock'],
 	[() => Temporal.Now, 'plainDateISO', 'Temporal.Now.plainDateISO()', 'clock'],
 	[() => Temporal.Now, 'plainTimeISO', 'Temporal.Now.plainTimeISO()', 'clock'],
-	[() => Deno, 'memoryUsage', 'Deno.memoryUsage()', 'machine'],
-	[() => Deno, 'openKv', 'Deno.openKv()', 'state'],
 	[() => process, 'hrtime', 'process.hrtime()', 'clock'],
 	[() => process, 'uptime', 'process.uptime()', 'clock'],
 	[() => process, 'memoryUsage', 'process.memoryUsage()', 'machine'],
@@ -122,7 +103,7 @@ const CLOSED_CONSTRUCTORS = [
 	['PerformanceMark', 'clock'],
 ];
 
-// The owner a table entry names, or `undefined` when this Deno has none.
+// The owner a table entry names, or `undefined` when gro has none.
 const owner_of = (find) => {
 	try {
 		return find() ?? undefined;
@@ -172,9 +153,6 @@ for (const [find, name, shown, why] of CLOSED_PROPERTIES) {
 	if (owner === undefined || !(name in owner)) continue;
 	Object.defineProperty(owner, name, {get: refuse(shown, why), configurable: true});
 }
-// What a config's output is captured into is never a terminal: colour is off, whatever
-// the environment says.
-Object.defineProperty(Deno, 'noColor', {value: true, writable: true, configurable: true, enumerable: true});
 // The garbage collector, made unobservable rather than refused: a `WeakRef` that
 // holds its target, so `deref()` always returns it, and a registry whose callback
 // never runs.
@@ -248,47 +226,6 @@ for (const [name, why] of CLOSED_CONSTRUCTORS) {
 		'formatToParts',
 		replaced(dated('`Intl.DateTimeFormat` `formatToParts()`', prototype.formatToParts)),
 	);
-}
-
-// --- 1b. Output integrity --------------------------------------------------
-// stdout carries exactly one thing: the final config JSON the Rust parent reads.
-// What a config prints through the global `console` or `process.stdout` goes to
-// stderr instead, so a stray `console.log` or `console.table` can't put text ahead of
-// that JSON. `warn` / `error` / `trace` / `assert` already write there; `log` / `info`
-// / `debug` are pointed at `error`; the rest of the stdout writers come from a console
-// built over stderr; the timers print their label and say there is no clock (a
-// refusal here would fail a config for a debugging line); `clear` does nothing; and
-// `process.stdout`'s `write`, `end` and `_write` write to stderr.
-//
-// That is all that is routed. The default export of `node:console` is the global
-// console, and a `Console` built over `process.stdout` writes through its `write`, so
-// both are covered. A config that writes to stdout another way — a function
-// `node:console` exports by name (`import {log} from 'node:console'`),
-// `fs.writeSync(1, …)`, `Deno.stdout` itself, which the JSON is written through — puts
-// its text beside the JSON, and the evaluation fails with a schema-parse error.
-console.log = console.info = console.debug = console.error;
-{
-	const {Console} = await import('node:console');
-	const to_stderr = new Console({stdout: process.stderr, stderr: process.stderr});
-	for (const name of [
-		'table',
-		'dir',
-		'dirxml',
-		'count',
-		'countReset',
-		'group',
-		'groupCollapsed',
-		'groupEnd',
-	]) {
-		if (typeof console[name] === 'function') console[name] = to_stderr[name].bind(to_stderr);
-	}
-	console.time = () => {};
-	console.timeLog = console.timeEnd = (label = 'default') =>
-		console.error(`${label}: no time to show — a config is evaluated without a clock`);
-	console.clear = () => {};
-	process.stdout.write = (...args) => process.stderr.write(...args);
-	// `process.stdout.end(text)` writes through `_write`, so it is routed with it.
-	process.stdout._write = (...args) => process.stderr._write(...args);
 }
 
 // --- 2. References ---------------------------------------------------------
@@ -451,12 +388,13 @@ const unmask_vars = [];
 // Which of the once-only blocks a config has declared.
 const declared_once = {target: false, deploy: false};
 // Set when the declaration is read (section 5). A builder call after that declares
-// nothing, so it throws and sets the exit status: the evaluation fails, also when the
-// config catches the error, unless the config goes on to reset the status or exit.
+// nothing, so it throws and marks the evaluation late: `after_drain` then fails it,
+// also when the config catches the error.
 let sealed = false;
+let late = false;
 const open = (method) => {
 	if (!sealed) return;
-	Deno.exitCode = 1;
+	late = true;
 	const message =
 		`zap.${method} was called after the config's default export had returned, so what ` +
 		`it declares would be lost; the config has a promise it didn't wait for — make the ` +
@@ -545,49 +483,50 @@ for (const [method, type] of Object.entries(RESOURCE_TYPES)) {
 }
 
 // --- 4. Evaluate the config ------------------------------------------------
-// args[0] is an absolute filesystem path from the Rust parent. `pathToFileURL`
-// percent-encodes every character of it that URL syntax would read (`%`, `#`, `?`,
-// a space, a backslash, a newline), so the module imported is the file of that name;
-// `new URL(path, 'file:///')` would decode a `%41` and cut the path at a `#` or `?`,
-// importing another file. The wrapper never calls `Deno.cwd()` — args[0] is already
-// absolute, so the config module needs no cwd-relative resolution.
-const {pathToFileURL} = await import('node:url');
-const module = await import(pathToFileURL(Deno.args[0]).href);
-if (typeof module.default !== 'function') {
-	throw new Error(
-		'zap config must export a default function: `export default (zap) => { ... }`',
-	);
-}
-// ctx is where plan-time inputs to a config would go; there are none, so it is empty.
-const ctx = {};
-// Awaited: an `async` default export has declared everything only once the promise
-// it returns settles, and a rejection is the evaluation's error.
-await module.default(builder, ctx);
+// gro calls this with the config module's namespace once the module has evaluated.
+export default async (namespace) => {
+	if (typeof namespace.default !== 'function') {
+		throw new Error(
+			'zap config must export a default function: `export default (zap) => { ... }`',
+		);
+	}
+	// ctx is where plan-time inputs to a config would go; there are none, so it is empty.
+	const ctx = {};
+	// Awaited: an `async` default export has declared everything only once the promise
+	// it returns settles, and a rejection is the evaluation's error.
+	await namespace.default(builder, ctx);
 
-// --- 5. Emit ---------------------------------------------------------------
-// The declaration is read here, once, and the builder sealed: a call that arrives
-// later — from a promise the config didn't wait for, a timer — would declare nothing,
-// so it throws and sets the exit status. Deno runs what is still pending before it
-// exits, so such a call fails the evaluation although the JSON is already written.
-//
-// The seal is a guard against a mistake, with two limits. A config that suppresses it
-// — catches the error and then resets `Deno.exitCode` or `process.exitCode`, or calls
-// `Deno.exit(0)` — exits successfully with the late declaration lost. And work that
-// never completes never calls the builder, so nothing is seen of it.
-//
-// The declared config as plain JSON data first (`to_data`), then every reference in
-// it converted — so what is written holds typed references and no marked string.
-sealed = true;
-const named = (resource, index) =>
-	typeof resource.id === 'string' && !REF_DELIMITER.test(resource.id)
-		? `resource \`${resource.id}\``
-		: `resource ${index + 1}`;
-const wire_of = (value, at) => to_wire(to_data(value, at), at);
-const config = {
-	target: target_config === undefined ? undefined : wire_of(target_config, 'target'),
-	resources: resources.map((resource, index) => wire_of(resource, named(resource, index))),
-	deploy: deploy_config === undefined ? undefined : wire_of(deploy_config, 'deploy'),
-	mask_vars: mask_vars.length > 0 ? mask_vars : undefined,
-	unmask_vars: unmask_vars.length > 0 ? unmask_vars : undefined,
+	// --- 5. Emit -------------------------------------------------------------
+	// The declaration is read here, once, and the builder sealed: a call that arrives
+	// later — from a promise the config didn't wait for — would declare nothing, so it
+	// throws and marks the evaluation late. gro runs what is still pending after it
+	// takes the value (the drain), then calls `after_drain`, which fails the
+	// evaluation when a call came late, also when the config caught the error.
+	//
+	// Work that never completes never calls the builder, so nothing is seen of it.
+	//
+	// The declared config as plain JSON data first (`to_data`), then every reference in
+	// it converted — so what is returned holds typed references and no marked string.
+	sealed = true;
+	const named = (resource, index) =>
+		typeof resource.id === 'string' && !REF_DELIMITER.test(resource.id)
+			? `resource \`${resource.id}\``
+			: `resource ${index + 1}`;
+	const wire_of = (value, at) => to_wire(to_data(value, at), at);
+	return {
+		target: target_config === undefined ? undefined : wire_of(target_config, 'target'),
+		resources: resources.map((resource, index) => wire_of(resource, named(resource, index))),
+		deploy: deploy_config === undefined ? undefined : wire_of(deploy_config, 'deploy'),
+		mask_vars: mask_vars.length > 0 ? mask_vars : undefined,
+		unmask_vars: unmask_vars.length > 0 ? unmask_vars : undefined,
+	};
 };
-Deno.stdout.writeSync(new TextEncoder().encode(JSON.stringify(config)));
+
+export const after_drain = () => {
+	if (late) {
+		throw new Error(
+			'zap config eval: the builder was called after the config\'s default export had ' +
+				'returned, so what it declares is lost (the error above names the call)',
+		);
+	}
+};

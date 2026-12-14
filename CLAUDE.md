@@ -60,7 +60,7 @@ Each is stated in full where it points; know them before touching the engine.
 - **Config eval.** `zap.ts` is evaluated by the sibling `fuz_eval` crate, a thin
   client of `gro eval` (trust root, uid drop, gro's pin, the envelope);
   the walls are gro's own. Zap supplies the driver (`DRIVER_JS`,
-  `builder_fgro.js`), the `gro` path (`--gro` / `ZAP_GRO`, threaded through
+  `driver.js`), the `gro` path (`--gro` / `ZAP_GRO`, threaded through
   the `run_*_in` cores), the toolchain pin from `zap.lock` (`zap lock` writes it),
   and the `ZapConfig` parse (`zap_core::config`). The
   walls and the project rules are `docs/security.md` § The config can only

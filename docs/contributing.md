@@ -86,9 +86,9 @@ and `crates/zap_core/CLAUDE.md`.
    executors.
 4. **Steps and hashing**: `crates/zap_types/src/plan/steps/<kind>.rs`, with inline
    command goldens, and the field selection in `crates/zap_types/src/config_hash.rs`.
-5. **Builder**: `src/lib/zap.ts`, `src/lib/schema.ts`, and the driver
-   (`crates/zap_core/src/config/builder_fgro.js`). Mirror the change in `builder.js`
-   beside it; the drift tests fail otherwise.
+5. **Builder**: `src/lib/zap.ts`, `src/lib/schema.ts`, and the driver's
+   `RESOURCE_TYPES` (`crates/zap_core/src/config/driver.js`); a test fails when it
+   and `ResourceType` differ.
 6. **Tests**: detection goldens (`crates/zap_core/tests/fixtures/detection/`) and the
    fidelity round trip.
 7. **Docs**: the kind's entry in [resources.md](./resources.md).
