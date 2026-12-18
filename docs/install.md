@@ -15,7 +15,7 @@ TypeScript config. Zap never runs a config without it.
 | scp | a `remote` archive or a `build` source on a remote target | |
 | git, tar | `zap deploy` | |
 | minisign | only for a `build` source with `verify`; on `PATH`, or named by `ZAP_MINISIGN` | |
-| Node and npm | only to import the shipped recipes and get editor types | `npm --version` |
+| Node and npm | to build `gro`, whose binary embeds a code cache of its peers from `node_modules` (Node 24.14 or later), and to import the shipped recipes and get editor types | `node --version`, `npm --version` |
 
 ## Build
 
@@ -60,6 +60,7 @@ which `cargo xtask build` embeds:
 ```sh
 git clone https://github.com/fuzdev/gro
 cd gro
+npm ci
 cargo xtask fetch-v8
 cargo xtask build --release
 ```

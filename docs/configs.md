@@ -210,9 +210,10 @@ machine.
 Consequences worth knowing:
 
 - The clock and randomness throw: `Date.now()`, `new Date()`,
-  `performance.now()`, `Temporal.Now.instant()`, `Math.random()`. There is no
-  `crypto`, no `setTimeout`, and no `Blob` or `File`. Write the value as a
-  literal, or reference it.
+  `performance.now()`, `Temporal.Now.instant()`, `Math.random()`,
+  `crypto.getRandomValues()`, and `crypto.randomUUID()`, while
+  `crypto.subtle.digest` works. There is no `setTimeout`, and no `Blob` or
+  `File`. Write the value as a literal, or reference it.
 - Local time is UTC: `new Date(2026, 0, 1)` and `getHours()` read the same
   as `Date.UTC(2026, 0, 1)` and `getUTCHours()` on every machine.
 - Comparing and formatting with no locale given use `en-US`:
