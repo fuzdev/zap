@@ -1,8 +1,8 @@
 /**
  * A backup script for a host's application data: a PostgreSQL dump and an archive of
  * the directories beside it (a fact store, uploads), written on the host and kept per
- * kind. Neutral: the script is POSIX `sh` over `pg_dump`, `pg_restore`, `tar`, and `df`,
- * the same on Debian and Alpine. What runs it is the caller's: a timer
+ * kind. Neutral: the script is POSIX `sh` over `pg_dump`, `pg_restore`, `psql`, `tar`,
+ * and `df`, the same on Debian and Alpine. What runs it is the caller's: a timer
  * (`hardened_systemd_timer` on systemd) for a nightly copy, and a `deploy.prepare`
  * command for a copy before each release's migrations run.
  *
@@ -41,8 +41,11 @@ export interface PostgresBackupScriptOptions {
 	/** The newest backups of each kind that stay; older ones are removed. Defaults to `14`. */
 	keep?: number;
 	/**
-	 * The free space, in MiB, the backup directory's filesystem must have before a
-	 * backup starts: below it the script writes nothing and fails. Defaults to `256`.
+	 * The free space, in MiB, a backup must leave on the backup directory's filesystem.
+	 * Before it starts, the script adds the most it estimates the new backup of the
+	 * database and `paths` can take, and with less than the sum free it writes nothing
+	 * and fails.
+	 * Defaults to `256`.
 	 */
 	min_free_mib?: number;
 }
@@ -64,7 +67,15 @@ const ABSOLUTE_PATH = /^\/[A-Za-z0-9._/-]*$/;
  *    minutes, which util-linux and BusyBox both take), so a deploy's backup and a
  *    nightly one don't interleave;
  * 2. removes an earlier run's leftovers, the hidden `.tmp-*` directories;
- * 3. refuses when the backup directory's filesystem has less than `min_free_mib` free;
+ * 3. refuses unless the backup directory's filesystem has room for the new backup with
+ *    `min_free_mib` to spare. The estimate is `pg_database_size` and a seventh more,
+ *    plus the size of the archive before compression. The seventh is for `bytea`,
+ *    which is dumped as hex: bytes that don't compress, such as an image's, come out
+ *    of that about 14% larger than they went in. Most backups compress to far less,
+ *    so a disk that would just fit one can be refused. The archive's size is
+ *    `tar`'s own count over the same `paths` and `exclude`; GNU `tar` counts without
+ *    reading the files, and another `tar` (BusyBox's) reads them through once more. A
+ *    size that can't be read fails the backup;
  * 4. dumps `database` with `pg_dump --format=custom`, waiting at most ten minutes for
  *    a table lock, and reads the dump back whole with `pg_restore --list`, so a
  *    truncated dump fails here, not at a restore;
@@ -76,7 +87,8 @@ const ABSOLUTE_PATH = /^\/[A-Za-z0-9._/-]*$/;
  *    written in under `exclude`;
  * 6. moves the finished backup into place under its name; a run that fails before
  *    that removes its own `.tmp-*` directory as it exits;
- * 7. removes all but the newest `keep` backups of the kind.
+ * 7. removes all but the newest `keep` backups of the kind, so a refused run frees
+ *    nothing.
  *
  * Every step that fails ends the script with a non-zero status, which a timer's
  * service reports as failed and a `deploy.prepare` command turns into a stopped deploy.
@@ -126,15 +138,48 @@ export function postgres_backup_script(options: PostgresBackupScriptOptions): st
 		}
 	}
 
+	// one text for the count and the archive, so what is measured is what is written
+	const tar_args = `${exclude.map((path) => ` --exclude=${single_quote(path.slice(1))}`).join('')} -C / -- ${paths.map((path) => single_quote(path.slice(1))).join(' ')}`;
+
+	const files_size_step =
+		paths.length === 0
+			? ''
+			: `
+if tar --version 2>/dev/null | grep -q 'GNU tar'; then gnu_tar=1; else gnu_tar=0; fi
+if [ "$gnu_tar" = 1 ]; then
+    # GNU tar writing to /dev/null counts the files without reading them; its 1 is a
+    # file that changed or went away meanwhile
+    tar_status=0
+    tar_report=$(LC_ALL=C tar -cf /dev/null --totals${tar_args} 2>&1) || tar_status=$?
+    if [ "$tar_status" -gt 1 ]; then
+        printf '%s\\n' "$tar_report" >&2
+        echo "backup: could not measure the files to archive; nothing written" >&2
+        exit 1
+    fi
+    files_bytes=$(printf '%s\\n' "$tar_report" | sed -n 's/^Total bytes written: \\([0-9]*\\).*/\\1/p')
+else
+    # another tar's status is lost here: it fails on a file that went away, and the
+    # archive below runs the same tar and does check it
+    files_bytes=$(tar -cf -${tar_args} | wc -c | tr -d ' ')
+fi
+case $files_bytes in
+'' | 0 | *[!0-9]*)
+    echo "backup: could not measure the files to archive; nothing written" >&2
+    exit 1
+    ;;
+esac
+files_kib=$((files_bytes / 1024 + 1))
+`;
+
 	const files_step =
 		paths.length === 0
 			? ''
 			: `tar_status=0
-tar -czf "$tmp/files.tar.gz"${exclude.map((path) => ` --exclude=${single_quote(path.slice(1))}`).join('')} -C / -- ${paths.map((path) => single_quote(path.slice(1))).join(' ')} || tar_status=$?
+tar -czf "$tmp/files.tar.gz"${tar_args} || tar_status=$?
 # GNU tar's 1 is a file or directory that changed while read, such as a store gaining
 # an entry; any other failure, or a 1 from another tar, fails the backup
 if [ "$tar_status" -ne 0 ]; then
-    if [ "$tar_status" -ne 1 ] || ! tar --version 2>/dev/null | grep -q 'GNU tar'; then
+    if [ "$tar_status" -ne 1 ] || [ "$gnu_tar" != 1 ]; then
         echo "backup: tar failed with status $tar_status" >&2
         exit 1
     fi
@@ -176,7 +221,7 @@ until flock -n 9; do
     waited=$((waited + 5))
 done
 
-# an earlier run's leftovers: a backup that failed partway, freed before the floor
+# an earlier run's leftovers: a backup that failed partway, freed before the space check
 for leftover in "$dir"/.tmp-*; do
     if [ -e "$leftover" ]; then rm -rf -- "$leftover"; fi
 done
@@ -188,8 +233,22 @@ case $free_kib in
     exit 1
     ;;
 esac
-if [ "$free_kib" -lt ${min_free_mib * 1024} ]; then
-    echo "backup: $dir has $free_kib KiB free, under the ${min_free_mib} MiB floor; nothing written" >&2
+
+# the most this backup should take: the database and a seventh more, since bytea is
+# dumped as hex, and bytes that don't compress come out of that about 14% larger, and
+# the files uncompressed
+database_bytes=$(psql -XAtq --dbname=${single_quote(database)} -c 'SELECT pg_database_size(current_database())') || database_bytes=
+case $database_bytes in
+'' | *[!0-9]*)
+    echo "backup: could not read the size of the database ${database}; nothing written" >&2
+    exit 1
+    ;;
+esac
+database_kib=$((database_bytes / 1024 + database_bytes / 1024 / 7 + 1))
+${files_size_step}
+estimate_kib=${paths.length === 0 ? '$database_kib' : '$((database_kib + files_kib))'}
+if [ $((free_kib - ${min_free_mib * 1024})) -lt "$estimate_kib" ]; then
+    echo "backup: $dir has $free_kib KiB free, under the ${min_free_mib} MiB floor plus $estimate_kib KiB for this backup at its largest (database up to $database_kib KiB${paths.length === 0 ? '' : ', files $files_kib KiB'}); nothing written" >&2
     exit 1
 fi
 
