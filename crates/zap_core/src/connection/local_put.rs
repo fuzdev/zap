@@ -8,7 +8,7 @@
 //! a symbolic link there is replaced rather than followed, a directory there is
 //! refused, and a crash leaves the old file or the new one.
 //!
-//! What the install's [`FileAttrs`] leave out is a plain create's, or with
+//! What the install's [`FileAttrs`] leave out is a new file's (the operator's, `0644` less the umask), or with
 //! [`Unset::Keep`] what the path has: an existing regular file's owner, group, and mode
 //! (less any set-id or sticky bit), or for a new file its directory's owner and group —
 //! the privileged script's rule, read here by name as the operator, a hard-linked file
@@ -453,7 +453,7 @@ fn make_below(
         let held = fstat(&parent)?;
         crossed |= open_to_anyone(held.st_mode);
         let give = (!crossed).then_some((held.st_uid, held.st_gid));
-        let made = match mkdirat(&parent, name, Mode::from_bits_truncate(0o777)) {
+        let made = match mkdirat(&parent, name, Mode::from_bits_truncate(0o755)) {
             Ok(()) => true,
             Err(Errno::EEXIST) => false,
             Err(errno) => return Err(errno.into()),
@@ -618,10 +618,10 @@ fn stage(path: &Path, source: &LocalSource, attrs: Resolved) -> std::io::Result<
     let mut builder = tempfile::Builder::new();
     builder.prefix(".zap.");
     if attrs.mode.is_none() {
-        // No mode declared: the one a plain create gives, `0666` less the umask, which
-        // the kernel applies at the create. A declared mode is set below, on a file
+        // No mode declared: `0644` less the umask, which the kernel applies at the
+        // create. A declared mode is set below, on a file
         // that is `0600` until then.
-        builder.permissions(std::fs::Permissions::from_mode(0o666));
+        builder.permissions(std::fs::Permissions::from_mode(0o644));
     }
     let mut staged = builder.tempfile_in(dir)?;
     // The owner before the content, so one the operator may not give costs no copy, and
@@ -677,7 +677,8 @@ mod tests {
     }
 
     /// The staged file carries its declared mode before the rename, so the destination
-    /// never exists with another; with no mode declared it has the umask's.
+    /// never exists with another; with no mode declared it has `0644` less the
+    /// umask.
     #[test]
     fn the_staged_file_has_its_final_mode_before_it_is_renamed() {
         let dir = crate::test_scratch::tempdir();
@@ -698,8 +699,8 @@ mod tests {
         std::fs::write(&plain, "").unwrap();
         assert_eq!(
             mode_of(staged.path()),
-            mode_of(&plain),
-            "no declared mode: what a plain create gives under this umask"
+            mode_of(&plain) & 0o644,
+            "no declared mode: `0644` less this umask"
         );
     }
 
@@ -781,7 +782,7 @@ mod tests {
     async fn a_directory_at_the_destination_is_refused_and_a_file_source_is_streamed() {
         let dir = crate::test_scratch::tempdir();
         let taken = dir.path().join("taken");
-        std::fs::create_dir(&taken).unwrap();
+        crate::test_scratch::create_dir(&taken).unwrap();
         let error = put(&taken.to_string_lossy(), bytes(b"x"), FileAttrs::NONE)
             .await
             .unwrap_err();
@@ -966,7 +967,7 @@ mod tests {
             ..FileAttrs::NONE
         };
 
-        std::fs::create_dir(at("d")).unwrap();
+        crate::test_scratch::create_dir(at("d")).unwrap();
         set_dir_attrs(&at("d"), attrs).await.unwrap();
         assert_eq!(mode_of(at("d").as_ref()), 0o2750);
         set_dir_attrs(&format!("{}//", at("d")), FileAttrs::mode("700"))
@@ -981,7 +982,7 @@ mod tests {
             .unwrap();
         assert_eq!(mode_of(at("d").as_ref()) & 0o777, 0o755);
 
-        std::fs::create_dir(at("victim")).unwrap();
+        crate::test_scratch::create_dir(at("victim")).unwrap();
         std::fs::set_permissions(at("victim"), std::fs::Permissions::from_mode(0o700)).unwrap();
         symlink(at("victim"), at("link")).unwrap();
         std::fs::write(at("file"), "").unwrap();
@@ -1093,7 +1094,7 @@ mod tests {
     /// a new file its directory's group, and replaces a link at the path, or a file with
     /// a second name, with a fresh file, what the other name names untouched; anywhere
     /// below a directory anyone may put an entry in, it keeps nothing. A fresh install
-    /// of the same file gives a plain create's mode and the operator's group.
+    /// of the same file gives a new file's mode and the operator's group.
     #[tokio::test]
     async fn a_kept_install_keeps_what_the_path_has() {
         let primary = nix::unistd::getegid().as_raw();
@@ -1120,7 +1121,7 @@ mod tests {
             async move { put(&path, bytes(b"NEW"), attrs).await }
         };
         std::fs::write(at("plain"), "").unwrap();
-        let plain = mode_of(&at("plain"));
+        let plain = mode_of(&at("plain")) & 0o644;
 
         existing("kept", 0o2750);
         install("kept", FileAttrs::NONE.keeping()).await.unwrap();
@@ -1135,7 +1136,7 @@ mod tests {
         install("fresh", FileAttrs::NONE).await.unwrap();
         assert_eq!(of(&at("fresh")), (plain, me, primary));
 
-        std::fs::create_dir(at("theirs")).unwrap();
+        crate::test_scratch::create_dir(at("theirs")).unwrap();
         std::os::unix::fs::chown(at("theirs"), None, Some(gid)).unwrap();
         install("theirs/new", FileAttrs::NONE.keeping())
             .await
@@ -1158,13 +1159,13 @@ mod tests {
 
         // A directory anyone may put an entry in gives nothing, file or new name.
         for (shared, mode) in [("sticky", 0o1777), ("open", 0o777)] {
-            std::fs::create_dir(at(shared)).unwrap();
+            crate::test_scratch::create_dir(at(shared)).unwrap();
             std::os::unix::fs::chown(at(shared), None, Some(gid)).unwrap();
             std::fs::set_permissions(at(shared), std::fs::Permissions::from_mode(mode)).unwrap();
             existing(&format!("{shared}/planted"), 0o640);
             // So does a directory of another's inside it, open to no one itself.
             let cache = format!("{shared}/cache");
-            std::fs::create_dir(at(&cache)).unwrap();
+            crate::test_scratch::create_dir(at(&cache)).unwrap();
             std::os::unix::fs::chown(at(&cache), None, Some(gid)).unwrap();
             std::fs::set_permissions(at(&cache), std::fs::Permissions::from_mode(0o755)).unwrap();
             existing(&format!("{cache}/planted"), 0o640);
@@ -1198,9 +1199,9 @@ mod tests {
         };
         let probe = dir.path().join("probe");
         std::fs::write(&probe, "").unwrap();
-        let plain = mode_of(&probe);
+        let plain = mode_of(&probe) & 0o644;
         let theirs = dir.path().join("theirs");
-        std::fs::create_dir(&theirs).unwrap();
+        crate::test_scratch::create_dir(&theirs).unwrap();
         std::os::unix::fs::chown(&theirs, None, Some(gid)).unwrap();
         std::fs::set_permissions(&theirs, std::fs::Permissions::from_mode(0o755)).unwrap();
         for (holder, mode, passes) in [
@@ -1209,7 +1210,7 @@ mod tests {
             ("own", 0o755, true),
         ] {
             let at = dir.path().join(holder);
-            std::fs::create_dir(&at).unwrap();
+            crate::test_scratch::create_dir(&at).unwrap();
             std::fs::set_permissions(&at, std::fs::Permissions::from_mode(mode)).unwrap();
             symlink(&theirs, at.join("cache")).unwrap();
             let planted = theirs.join("planted");
@@ -1366,7 +1367,7 @@ mod tests {
         let dir = crate::test_scratch::tempdir();
         let at = |name: &str| dir.path().join(name);
         let text = |name: &str| at(name).to_string_lossy().into_owned();
-        std::fs::create_dir(at("base")).unwrap();
+        crate::test_scratch::create_dir(at("base")).unwrap();
         std::os::unix::fs::chown(at("base"), None, Some(gid)).unwrap();
         make_dirs(&text("base/a/b/")).await.unwrap();
         for made in ["base/a", "base/a/b"] {
@@ -1387,11 +1388,11 @@ mod tests {
         // Anywhere below a directory anyone may write — inside a directory of another's
         // there too — what is made is the operator's own.
         for (shared, mode) in [("sticky", 0o1777), ("open", 0o777)] {
-            std::fs::create_dir(at(shared)).unwrap();
+            crate::test_scratch::create_dir(at(shared)).unwrap();
             std::os::unix::fs::chown(at(shared), None, Some(gid)).unwrap();
             std::fs::set_permissions(at(shared), std::fs::Permissions::from_mode(mode)).unwrap();
             let cache = at(shared).join("cache");
-            std::fs::create_dir(&cache).unwrap();
+            crate::test_scratch::create_dir(&cache).unwrap();
             std::os::unix::fs::chown(&cache, None, Some(gid)).unwrap();
             std::fs::set_permissions(&cache, std::fs::Permissions::from_mode(0o755)).unwrap();
             make_dirs(&text(&format!("{shared}/a/b"))).await.unwrap();
@@ -1439,10 +1440,10 @@ mod tests {
             )
             .unwrap()
         };
-        std::fs::create_dir(at("elsewhere")).unwrap();
+        crate::test_scratch::create_dir(at("elsewhere")).unwrap();
         std::fs::set_permissions(at("elsewhere"), std::fs::Permissions::from_mode(0o700)).unwrap();
 
-        std::fs::create_dir(at("linked")).unwrap();
+        crate::test_scratch::create_dir(at("linked")).unwrap();
         symlink(at("elsewhere"), at("linked/a")).unwrap();
         let error = make_below(open("linked"), &["a", "b"], false, &|_| {}).unwrap_err();
         assert!(
@@ -1457,7 +1458,7 @@ mod tests {
             "nothing through the link"
         );
 
-        std::fs::create_dir(at("renamed")).unwrap();
+        crate::test_scratch::create_dir(at("renamed")).unwrap();
         std::fs::write(at("elsewhere/theirs"), "x").unwrap();
         let victim = at("elsewhere");
         let made = at("renamed/a");
@@ -1478,7 +1479,7 @@ mod tests {
         assert_eq!(mode_of(&at("renamed/a")), 0o700);
 
         // One that can't be listed is given nothing either, and the error says why.
-        std::fs::create_dir(at("unlistable")).unwrap();
+        crate::test_scratch::create_dir(at("unlistable")).unwrap();
         let made = at("unlistable/a");
         let error = make_below(open("unlistable"), &["a", "b"], false, &|_| {
             std::fs::set_permissions(&made, std::fs::Permissions::from_mode(0o300)).unwrap();
@@ -1496,7 +1497,7 @@ mod tests {
         assert!(entries(&made).is_empty(), "nothing made in it");
 
         // Unmoved, the same walk makes both.
-        std::fs::create_dir(at("plain")).unwrap();
+        crate::test_scratch::create_dir(at("plain")).unwrap();
         make_below(open("plain"), &["a", "b"], false, &|_| {}).unwrap();
         assert!(at("plain/a/b").is_dir());
     }

@@ -48,7 +48,7 @@ pub(super) fn executable(path: &Path, body: &str) {
 /// command's first word to `<bin>/sudo.log`) and runs the rest as the test's user.
 pub(super) fn stand_in_bin(dir: &Path) -> PathBuf {
     let bin = dir.join("bin");
-    std::fs::create_dir(&bin).unwrap();
+    crate::test_scratch::create_dir(&bin).unwrap();
     executable(
         &bin.join("sudo"),
         &format!(
@@ -154,7 +154,7 @@ fn binary() -> Vec<u8> {
 
 /// A put installs what it was sent, byte for byte, with the mode and group it was given
 /// — set on the staged file, so a set-id mode survives the owner change — or, with no
-/// mode, the one a plain create gives under the caller's umask. It replaces a symbolic
+/// mode, `0644` less the caller's umask. It replaces a symbolic
 /// link at the path instead of following it, names files a shell could misread, and
 /// leaves nothing else in the directory.
 #[test]
@@ -166,7 +166,7 @@ fn a_put_installs_the_bytes_with_their_mode_and_owner_under_both_shells() {
     let mut checked = Vec::new();
     for leg in test_shells(dir.path(), APPLETS, Some(&bin)) {
         let label = leg.0;
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let at = |name: &str| case.path().join(name);
 
         let output = put(&leg, &at("a.env"), FileAttrs::mode("640"), &content);
@@ -175,9 +175,15 @@ fn a_put_installs_the_bytes_with_their_mode_and_owner_under_both_shells() {
         assert_eq!(mode_of(&at("a.env")), 0o640, "{label}");
         assert_eq!(entries(case.path()), ["a.env"], "{label}: no stage is left");
 
-        // No mode: a plain create's, under each umask. The umask is the delivered
+        // No mode: `0644` less each umask, so an open one opens nothing. The umask is the delivered
         // script's own, as a login shell's would be.
-        for (umask, mode) in [("022", 0o644), ("027", 0o640), ("077", 0o600)] {
+        for (umask, mode) in [
+            ("000", 0o644),
+            ("002", 0o644),
+            ("022", 0o644),
+            ("027", 0o640),
+            ("077", 0o600),
+        ] {
             let path = at(&format!("umask-{umask}"));
             let script = format!(
                 "umask {umask}; {}",
@@ -237,7 +243,7 @@ fn a_put_installs_the_bytes_with_their_mode_and_owner_under_both_shells() {
         assert_eq!(mode_of(&at("victim")), 0o600, "{label}");
 
         // A quote, spaces, and a leading `-` in the names.
-        std::fs::create_dir(at("it's a dir")).unwrap();
+        crate::test_scratch::create_dir(at("it's a dir")).unwrap();
         let odd = at("it's a dir").join("-rf name $HOME");
         let output = put(&leg, &odd, FileAttrs::mode("600"), b"odd");
         assert!(output.status.success(), "{label}: {output:?}");
@@ -246,7 +252,7 @@ fn a_put_installs_the_bytes_with_their_mode_and_owner_under_both_shells() {
 
         // Through a directory that is itself a link: the link is followed once, and
         // the file lands in the directory it names.
-        std::fs::create_dir(at("real")).unwrap();
+        crate::test_scratch::create_dir(at("real")).unwrap();
         symlink(at("real"), at("alias")).unwrap();
         let output = put(&leg, &at("alias").join("f"), FileAttrs::mode("600"), b"in");
         assert!(output.status.success(), "{label}: {output:?}");
@@ -259,7 +265,7 @@ fn a_put_installs_the_bytes_with_their_mode_and_owner_under_both_shells() {
         // A link to a directory at the path is never followed: nothing lands in the
         // directory. Coreutils `mv -T` replaces the link with the file; BusyBox refuses
         // and leaves the link.
-        std::fs::create_dir(at("a dir")).unwrap();
+        crate::test_scratch::create_dir(at("a dir")).unwrap();
         symlink(at("a dir"), at("dirlink")).unwrap();
         let output = put(&leg, &at("dirlink"), FileAttrs::mode("600"), b"f");
         assert!(entries(&at("a dir")).is_empty(), "{label}: {output:?}");
@@ -321,7 +327,7 @@ fn a_put_that_fails_leaves_the_old_file_and_no_stage_under_both_shells() {
     let mut checked = Vec::new();
     for leg in test_shells(dir.path(), APPLETS, Some(&bin)) {
         let (label, shell, env_path) = &leg;
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let conf = case.path().join("app.conf");
         std::fs::write(&conf, "OLD").unwrap();
         std::fs::set_permissions(&conf, std::fs::Permissions::from_mode(0o640)).unwrap();
@@ -390,7 +396,7 @@ fn a_put_that_fails_leaves_the_old_file_and_no_stage_under_both_shells() {
 
         // A directory at the path is refused, and nothing is put inside it.
         let taken = case.path().join("taken");
-        std::fs::create_dir(&taken).unwrap();
+        crate::test_scratch::create_dir(&taken).unwrap();
         let output = put(&leg, &taken, FileAttrs::mode("600"), b"x");
         assert!(!output.status.success(), "{label}: {output:?}");
         assert!(entries(&taken).is_empty(), "{label}");
@@ -439,7 +445,7 @@ fn a_put_follows_and_reuses_no_planted_name_under_both_shells() {
     let mut checked = Vec::new();
     for leg in test_shells(dir.path(), APPLETS, Some(&bin)) {
         let (label, shell, env_path) = &leg;
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let at = |name: &str| case.path().join(name);
         std::fs::write(at("victim"), "ORIGINAL").unwrap();
         std::fs::set_permissions(at("victim"), std::fs::Permissions::from_mode(0o640)).unwrap();
@@ -479,7 +485,7 @@ fn a_put_follows_and_reuses_no_planted_name_under_both_shells() {
 
         // The stage's own name, already taken: a `mktemp` that answers a fixed name.
         let lead = dir.path().join(format!("lead-mktemp-{label}"));
-        std::fs::create_dir(&lead).unwrap();
+        crate::test_scratch::create_dir(&lead).unwrap();
         executable(&lead.join("mktemp"), "echo ./.zap.taken");
         let taken_path = led_by(&lead, env_path.as_ref());
         std::fs::write(at("c.conf"), "OLD").unwrap();
@@ -561,7 +567,7 @@ fn a_put_follows_and_reuses_no_planted_name_under_both_shells() {
         // caller's in its place): refused, nothing written to either, and the name not
         // the put's to remove.
         let real_id = on_path(env_path.as_ref(), "id");
-        let lead = tempfile::tempdir_in(dir.path()).unwrap();
+        let lead = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         executable(
             &lead.path().join("id"),
             &format!(
@@ -596,7 +602,7 @@ fn a_put_follows_and_reuses_no_planted_name_under_both_shells() {
         // caller's alone — whatever the umask and the declared mode. A `sha512sum`
         // stand-in reads the mode at that point.
         let real = on_path(env_path.as_ref(), "sha512sum");
-        let lead = tempfile::tempdir_in(dir.path()).unwrap();
+        let lead = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let seen = lead.path().join("staged-mode");
         executable(
             &lead.path().join("sha512sum"),
@@ -624,7 +630,7 @@ fn a_put_follows_and_reuses_no_planted_name_under_both_shells() {
             (at("victim"), "a link to the victim"),
             (at("moved"), "a link to the staged file"),
         ] {
-            let lead = tempfile::tempdir_in(dir.path()).unwrap();
+            let lead = crate::test_scratch::tempdir_in(dir.path()).unwrap();
             executable(
                 &lead.path().join("sha512sum"),
                 &format!(
@@ -674,7 +680,7 @@ fn the_staged_copy_is_the_callers_alone_under_a_default_access_list_under_both_s
     let mut checked = Vec::new();
     for leg in test_shells(dir.path(), APPLETS, Some(&bin)) {
         let (label, shell, env_path) = &leg;
-        let listed = tempfile::tempdir_in(dir.path()).unwrap();
+        let listed = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         if !run_setfacl(&["-d", "-m", "u::rw,g::rw,o::rw"], listed.path()) {
             eprintln!("a default access list not checked: no setfacl");
             return;
@@ -688,7 +694,7 @@ fn the_staged_copy_is_the_callers_alone_under_a_default_access_list_under_both_s
         );
         let (stdin, _) = framed(&script, &sha512_hex(b"NEW"), b"NEW");
         let real = on_path(env_path.as_ref(), "sha512sum");
-        let lead = tempfile::tempdir_in(dir.path()).unwrap();
+        let lead = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let seen = lead.path().join("staged-mode");
         executable(
             &lead.path().join("sha512sum"),
@@ -723,7 +729,7 @@ fn a_put_installs_only_what_its_check_accepts_under_both_shells() {
     let mut checked = Vec::new();
     for leg in test_shells(dir.path(), APPLETS, Some(&bin)) {
         let (label, shell, env_path) = &leg;
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let drop_in = case.path().join("deploy");
         std::fs::write(&drop_in, "OLD\n").unwrap();
         let check = |content: &[u8], check: &str| {
@@ -777,7 +783,7 @@ fn dir_attrs_change_the_directory_and_follow_no_link_under_both_shells() {
     let group = a_group_of_mine();
     let mut checked = Vec::new();
     for (label, shell, env_path) in test_shells(dir.path(), APPLETS, Some(&bin)) {
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let at = |name: &str| case.path().join(name).to_string_lossy().into_owned();
         let run = |path: &str, attrs: FileAttrs<'_>| {
             let mut command = Command::new(&shell);
@@ -803,7 +809,7 @@ fn dir_attrs_change_the_directory_and_follow_no_link_under_both_shells() {
             ..FileAttrs::NONE
         };
 
-        std::fs::create_dir(at("it's a dir")).unwrap();
+        crate::test_scratch::create_dir(at("it's a dir")).unwrap();
         let output = run(&at("it's a dir"), set);
         assert!(output.status.success(), "{label}: {output:?}");
         assert_eq!(mode_of(Path::new(&at("it's a dir"))), 0o750, "{label}");
@@ -817,7 +823,7 @@ fn dir_attrs_change_the_directory_and_follow_no_link_under_both_shells() {
         std::fs::set_permissions(case.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
         let case_mode = mode_of(case.path());
         assert_ne!(case_mode, 0o777);
-        std::fs::create_dir(at("victim")).unwrap();
+        crate::test_scratch::create_dir(at("victim")).unwrap();
         std::fs::set_permissions(at("victim"), std::fs::Permissions::from_mode(0o700)).unwrap();
         let victim_group = group_of(&at("victim"));
         symlink(at("victim"), at("link")).unwrap();
@@ -931,7 +937,7 @@ fn the_snapshot_reads_one_regular_file_and_nothing_else_under_both_shells() {
     );
     let mut checked = Vec::new();
     for (label, shell, env_path) in test_shells(dir.path(), APPLETS, Some(&bin)) {
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let at = |name: &str| case.path().join(name).to_string_lossy().into_owned();
         let snapshot = |path: &str| {
             run_bounded(
@@ -982,7 +988,7 @@ fn the_snapshot_reads_one_regular_file_and_nothing_else_under_both_shells() {
         symlink(at("absent"), at("dangling")).unwrap();
         let fifo = Command::new("mkfifo").arg(at("fifo")).status().unwrap();
         assert!(fifo.success());
-        std::fs::create_dir(at("dir")).unwrap();
+        crate::test_scratch::create_dir(at("dir")).unwrap();
         for (refused, says) in [
             (at("link"), "a symbolic link is not read through"),
             (at("dangling"), "a symbolic link is not read through"),
@@ -1006,7 +1012,7 @@ fn the_snapshot_reads_one_regular_file_and_nothing_else_under_both_shells() {
         // as a refusal, so a local snapshot retries it with `sudo`. (Root searches any
         // directory, so this shows only for another user.)
         if !nix::unistd::geteuid().is_root() {
-            std::fs::create_dir(at("shut")).unwrap();
+            crate::test_scratch::create_dir(at("shut")).unwrap();
             std::fs::write(at("shut/x"), b"old").unwrap();
             std::fs::set_permissions(at("shut"), std::fs::Permissions::from_mode(0o600)).unwrap();
             let output = snapshot(&at("shut/x"));
@@ -1038,7 +1044,7 @@ fn the_snapshot_reads_one_regular_file_and_nothing_else_under_both_shells() {
         // A file that changes while it is read: a `head` that copies, then appends a byte.
         std::fs::write(at("growing"), b"old").unwrap();
         let grows = case.path().join("grows");
-        std::fs::create_dir(&grows).unwrap();
+        crate::test_scratch::create_dir(&grows).unwrap();
         executable(
             &grows.join("head"),
             &format!(
@@ -1106,7 +1112,7 @@ async fn the_local_snapshot_escalates_only_what_the_operator_cannot_read_under_b
     }
     let dir = crate::test_scratch::tempdir();
     let bin = dir.path().join("logbin");
-    std::fs::create_dir(&bin).unwrap();
+    crate::test_scratch::create_dir(&bin).unwrap();
     let log = bin.join("sudo.log");
     executable(
         &bin.join("sudo"),
@@ -1117,7 +1123,7 @@ async fn the_local_snapshot_escalates_only_what_the_operator_cannot_read_under_b
     );
     let mut checked = Vec::new();
     for (label, shell, env_path) in test_shells(dir.path(), APPLETS, Some(&bin)) {
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let at = |name: &str| case.path().join(name).to_string_lossy().into_owned();
         let snapshot = |path: String| {
             let (shell, env_path) = (shell.clone(), env_path.clone());
@@ -1159,7 +1165,7 @@ async fn the_local_snapshot_escalates_only_what_the_operator_cannot_read_under_b
             "{label}: no sudo for what the operator reads"
         );
 
-        std::fs::create_dir(at("shut")).unwrap();
+        crate::test_scratch::create_dir(at("shut")).unwrap();
         std::fs::write(at("shut/x"), b"old").unwrap();
         std::fs::set_permissions(at("shut"), std::fs::Permissions::from_mode(0o600)).unwrap();
         let shut = snapshot(at("shut/x")).await;
@@ -1302,9 +1308,9 @@ fn the_authorized_keys_steps_follow_no_planted_link_under_both_shells() {
     let keys = "ssh-ed25519 AAAA it's one\nssh-rsa BBBB two\n";
     let mut checked = Vec::new();
     for (label, shell, env_path) in test_shells(dir.path(), APPLETS, Some(&bin)) {
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let home = case.path().join("home");
-        std::fs::create_dir(&home).unwrap();
+        crate::test_scratch::create_dir(&home).unwrap();
         let ssh = home.join(".ssh");
         let authorized = ssh.join("authorized_keys");
         // The steps name `/home/<user>` and `/etc/passwd`; here they name the test's.
@@ -1444,7 +1450,7 @@ fn the_authorized_keys_steps_follow_no_planted_link_under_both_shells() {
         // A link planted at `.ssh`: the directory step fails, and what the link names
         // keeps its mode and gains nothing.
         let elsewhere = case.path().join("root-ssh");
-        std::fs::create_dir(&elsewhere).unwrap();
+        crate::test_scratch::create_dir(&elsewhere).unwrap();
         std::fs::set_permissions(&elsewhere, std::fs::Permissions::from_mode(0o755)).unwrap();
         std::fs::remove_dir_all(&ssh).unwrap();
         symlink(&elsewhere, &ssh).unwrap();
@@ -1478,7 +1484,7 @@ fn the_sudoers_step_installs_only_what_visudo_accepts_under_both_shells() {
     );
     let mut checked = Vec::new();
     for (label, shell, env_path) in test_shells(dir.path(), APPLETS, Some(&bin)) {
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let steps = absent_run_steps(serde_json::json!({
             "id": "u", "type": "user", "username": "deploy",
             "sudo": {"mode": "nopasswd", "commands": ["/usr/bin/systemctl restart it's"]},
@@ -1552,7 +1558,7 @@ fn a_swapped_stage_name_takes_no_owner_change_to_its_target_under_both_shells() 
     let bin = stand_in_bin(dir.path());
     let mut checked = Vec::new();
     for (label, shell, env_path) in test_shells(dir.path(), APPLETS, Some(&bin)) {
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let at = |name: &str| case.path().join(name);
         std::fs::write(at("victim"), "ORIGINAL").unwrap();
         let victim_gid = std::fs::metadata(at("victim")).unwrap().gid();
@@ -1571,7 +1577,7 @@ fn a_swapped_stage_name_takes_no_owner_change_to_its_target_under_both_shells() 
         );
         let (stdin, _) = framed(&script, &sha512_hex(b"NEW"), b"NEW");
         let real = on_path(env_path.as_ref(), "sha512sum");
-        let lead = tempfile::tempdir_in(dir.path()).unwrap();
+        let lead = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         executable(
             &lead.path().join("sha512sum"),
             &format!(
@@ -1609,7 +1615,7 @@ fn a_swapped_stage_name_takes_no_owner_change_to_its_target_under_both_shells() 
 /// A directory holding links to `tools` as the leg's `PATH` finds them, and `sh` — a
 /// whole `PATH` with exactly those on it.
 pub(super) fn only_tools(dir: &Path, leg_path: Option<&OsString>, tools: &[&str]) -> PathBuf {
-    let only = tempfile::tempdir_in(dir).unwrap().keep();
+    let only = crate::test_scratch::tempdir_in(dir).unwrap().keep();
     for tool in tools.iter().chain(&["sh"]) {
         symlink(on_path(leg_path, tool), only.join(tool)).unwrap();
     }
@@ -1657,12 +1663,12 @@ fn a_script_names_what_the_target_lacks_and_creates_nothing_under_both_shells() 
     stdin.extend_from_slice(b"NEW");
     let mut checked = Vec::new();
     for (label, _, env_path) in test_shells(dir.path(), APPLETS, None) {
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let conf = case.path().join("app.conf");
         std::fs::write(&conf, "OLD").unwrap();
         let conf_arg = conf.to_string_lossy().into_owned();
         let sub = case.path().join("sub");
-        std::fs::create_dir(&sub).unwrap();
+        crate::test_scratch::create_dir(&sub).unwrap();
         std::fs::set_permissions(&sub, std::fs::Permissions::from_mode(0o700)).unwrap();
         let sub_arg = sub.to_string_lossy().into_owned();
         let refused = |what: &str, output: &Output, says: &str| {
@@ -1831,7 +1837,7 @@ fn a_kept_put_keeps_what_it_leaves_unset_under_both_shells() {
     let mut checked = Vec::new();
     for leg in test_shells(dir.path(), APPLETS, Some(&bin)) {
         let label = leg.0;
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let at = |name: &str| case.path().join(name);
         let put_under_022 = |path: &Path, attrs: FileAttrs<'_>| {
             let script = format!(
@@ -1893,7 +1899,7 @@ fn a_kept_put_keeps_what_it_leaves_unset_under_both_shells() {
             "{label}: the declared group, the owner kept"
         );
 
-        // Fresh, the same file: a plain create's mode and the caller's group, and no
+        // Fresh, the same file: a new file's mode and the caller's group, and no
         // owner change at all.
         existing("fresh", 0o640);
         let output = put_under_022(&at("fresh"), FileAttrs::NONE);
@@ -1901,8 +1907,8 @@ fn a_kept_put_keeps_what_it_leaves_unset_under_both_shells() {
         assert_eq!(attrs_of(&at("fresh")), (0o644, me.0, me.1), "{label}");
         assert_eq!(chown_calls(&bin), Vec::<String>::new(), "{label}");
 
-        // Nothing there: the directory's group, a plain create's mode.
-        std::fs::create_dir(at("theirs")).unwrap();
+        // Nothing there: the directory's group, a new file's mode.
+        crate::test_scratch::create_dir(at("theirs")).unwrap();
         std::os::unix::fs::chown(at("theirs"), None, Some(gid)).unwrap();
         std::fs::set_permissions(at("theirs"), std::fs::Permissions::from_mode(0o755)).unwrap();
         let output = put_under_022(&at("theirs").join("new"), FileAttrs::NONE.keeping());
@@ -1942,7 +1948,7 @@ fn a_kept_put_keeps_what_it_leaves_unset_under_both_shells() {
         // A directory anyone may put an entry in — sticky like `/tmp`, or writable by
         // all — gives nothing: a file there and a new name there are both fresh.
         for (shared, mode) in [("sticky-dir", 0o1777), ("open-dir", 0o777)] {
-            std::fs::create_dir(at(shared)).unwrap();
+            crate::test_scratch::create_dir(at(shared)).unwrap();
             std::os::unix::fs::chown(at(shared), None, Some(gid)).unwrap();
             std::fs::set_permissions(at(shared), std::fs::Permissions::from_mode(mode)).unwrap();
             let planted = at(shared).join("planted");
@@ -1967,7 +1973,7 @@ fn a_kept_put_keeps_what_it_leaves_unset_under_both_shells() {
             // A directory of another's inside it, open to no one itself, gives nothing
             // either: anyone could have made it, or renamed it in.
             let cache = at(shared).join("cache");
-            std::fs::create_dir(&cache).unwrap();
+            crate::test_scratch::create_dir(&cache).unwrap();
             std::os::unix::fs::chown(&cache, None, Some(gid)).unwrap();
             std::fs::set_permissions(&cache, std::fs::Permissions::from_mode(0o755)).unwrap();
             let planted = cache.join("planted");
@@ -2084,7 +2090,7 @@ fn a_kept_mode_from_a_file_with_an_access_list_is_refused_under_both_shells() {
     let mut checked = Vec::new();
     for leg in test_shells(dir.path(), APPLETS, Some(&bin)) {
         let label = leg.0;
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let listed = case.path().join("listed");
         let fresh_list = || {
             std::fs::write(&listed, "OLD").unwrap();
@@ -2184,7 +2190,7 @@ fn as_root_a_kept_put_keeps_another_accounts_owner_under_both_shells() {
     let mut checked = Vec::new();
     for leg in test_shells(dir.path(), APPLETS, Some(&bin)) {
         let label = leg.0;
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let at = |name: &str| case.path().join(name).to_string_lossy().into_owned();
         let put_of = |name: &str, attrs: FileAttrs<'_>| {
             format!(
@@ -2281,13 +2287,13 @@ async fn the_native_install_and_the_put_script_keep_the_same_attributes_under_bo
         std::fs::write(at("victim"), "OLD").unwrap();
         std::fs::set_permissions(at("victim"), std::fs::Permissions::from_mode(0o600)).unwrap();
         symlink(at("victim"), at("linked")).unwrap();
-        std::fs::create_dir(at("theirs")).unwrap();
+        crate::test_scratch::create_dir(at("theirs")).unwrap();
         std::os::unix::fs::chown(at("theirs"), None, Some(gid)).unwrap();
         std::fs::write(at("first"), "OLD").unwrap();
         std::os::unix::fs::chown(at("first"), None, Some(gid)).unwrap();
         std::fs::set_permissions(at("first"), std::fs::Permissions::from_mode(0o640)).unwrap();
         std::fs::hard_link(at("first"), at("second")).unwrap();
-        std::fs::create_dir(at("shared")).unwrap();
+        crate::test_scratch::create_dir(at("shared")).unwrap();
         std::os::unix::fs::chown(at("shared"), None, Some(gid)).unwrap();
         std::fs::set_permissions(at("shared"), std::fs::Permissions::from_mode(0o1777)).unwrap();
         std::fs::write(at("shared/planted"), "OLD").unwrap();
@@ -2297,8 +2303,8 @@ async fn the_native_install_and_the_put_script_keep_the_same_attributes_under_bo
     for leg in test_shells(dir.path(), APPLETS, Some(&bin)) {
         let label = leg.0;
         let (scripted, native) = (
-            tempfile::tempdir_in(dir.path()).unwrap(),
-            tempfile::tempdir_in(dir.path()).unwrap(),
+            crate::test_scratch::tempdir_in(dir.path()).unwrap(),
+            crate::test_scratch::tempdir_in(dir.path()).unwrap(),
         );
         fixture(scripted.path());
         fixture(native.path());
@@ -2345,9 +2351,14 @@ async fn the_native_install_and_the_put_script_keep_the_same_attributes_under_bo
 
 /// Run [`MAKE_DIRS`] for `path` as root would (the stand-in `sudo`), under `umask 022`.
 fn make_dirs(leg: &Leg, path: &Path) -> Output {
+    make_dirs_under("022", leg, path)
+}
+
+/// [`make_dirs`] under another umask.
+fn make_dirs_under(umask: &str, leg: &Leg, path: &Path) -> Output {
     let (_, shell, env_path) = leg;
     let script = format!(
-        "umask 022; {}",
+        "umask {umask}; {}",
         make_dirs_command(RunAs::Root, &path.to_string_lossy())
     );
     let mut command = Command::new(shell);
@@ -2359,7 +2370,7 @@ fn make_dirs(leg: &Leg, path: &Path) -> Output {
 
 /// The directory script makes what is missing and gives each directory it makes the
 /// owner and group of the nearest one that was there (here a group of the test's that
-/// isn't set-group-id, so `mkdir` alone wouldn't give it), at `mkdir`'s mode; with
+/// isn't set-group-id, so `mkdir` alone wouldn't give it), at `0755` less the umask; with
 /// nothing missing it changes nothing; a link to a directory above is followed; and
 /// what isn't a directory, a link at the name, a relative path, and a missing `.`,
 /// `..`, or empty component are refused with nothing made.
@@ -2372,9 +2383,9 @@ fn the_directory_script_makes_what_is_missing_with_its_ancestors_owner_under_bot
     let mut checked = Vec::new();
     for leg in test_shells(dir.path(), APPLETS, Some(&bin)) {
         let label = leg.0;
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let at = |name: &str| case.path().join(name);
-        std::fs::create_dir(at("base")).unwrap();
+        crate::test_scratch::create_dir(at("base")).unwrap();
         std::os::unix::fs::chown(at("base"), None, Some(gid)).unwrap();
         std::fs::set_permissions(at("base"), std::fs::Permissions::from_mode(0o750)).unwrap();
         let _ = chown_calls(&bin);
@@ -2401,6 +2412,14 @@ fn the_directory_script_makes_what_is_missing_with_its_ancestors_owner_under_bot
         let output = make_dirs(&leg, &at("alias/through"));
         assert!(output.status.success(), "{label}: {output:?}");
         assert_eq!(attrs_of(&at("base/through")), (0o755, me, gid), "{label}");
+        let _ = chown_calls(&bin);
+
+        // An open umask opens none of them, so the owner is passed on all the way down.
+        let output = make_dirs_under("000", &leg, &at("base/open/umask"));
+        assert!(output.status.success(), "{label}: {output:?}");
+        for made in ["base/open", "base/open/umask"] {
+            assert_eq!(attrs_of(&at(made)), (0o755, me, gid), "{label}: {made}");
+        }
         let _ = chown_calls(&bin);
 
         // Refused, nothing made.
@@ -2445,13 +2464,13 @@ fn a_swapped_component_takes_nothing_through_it_under_both_shells() {
     let bin = recording_bin(dir.path());
     let mut checked = Vec::new();
     for (label, shell, env_path) in test_shells(dir.path(), APPLETS, Some(&bin)) {
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let at = |name: &str| case.path().join(name);
-        std::fs::create_dir(at("victim")).unwrap();
+        crate::test_scratch::create_dir(at("victim")).unwrap();
         std::fs::set_permissions(at("victim"), std::fs::Permissions::from_mode(0o700)).unwrap();
         let victim = attrs_of(&at("victim"));
         let real = on_path(env_path.as_ref(), "mkdir");
-        let lead = tempfile::tempdir_in(dir.path()).unwrap();
+        let lead = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         executable(
             &lead.path().join("mkdir"),
             &format!(
@@ -2506,7 +2525,7 @@ fn as_root_a_directory_renamed_over_the_one_made_is_given_no_owner_under_both_sh
         let label = leg.0;
         let real_mkdir = on_path(leg.2.as_ref(), "mkdir");
         let real_mv = on_path(leg.2.as_ref(), "mv");
-        let lead = tempfile::tempdir_in(dir.path()).unwrap();
+        let lead = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         // Renames `./victim`, when there, over what was just made.
         executable(
             &lead.path().join("mkdir"),
@@ -2526,10 +2545,10 @@ fn as_root_a_directory_renamed_over_the_one_made_is_given_no_owner_under_both_sh
             ("not empty", "inside"),
             ("unmoved", ""),
         ] {
-            let case = tempfile::tempdir_in(dir.path()).unwrap();
+            let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
             let theirs = case.path().join("theirs");
             let quoted = single_quote(&theirs.to_string_lossy());
-            std::fs::create_dir(&theirs).unwrap();
+            crate::test_scratch::create_dir(&theirs).unwrap();
             // An empty directory another account owns, or one of root's with something in.
             let plant = match victim {
                 "theirs" => format!("mkdir {quoted}/victim && chown 4321:8765 {quoted}/victim && "),
@@ -2562,11 +2581,11 @@ fn as_root_a_directory_renamed_over_the_one_made_is_given_no_owner_under_both_sh
         }
         // A listing that fails (an `ls` stand-in) gives nothing either, and the refusal
         // says the listing failed.
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let theirs = case.path().join("theirs");
         let quoted = single_quote(&theirs.to_string_lossy());
-        std::fs::create_dir(&theirs).unwrap();
-        let lead = tempfile::tempdir_in(dir.path()).unwrap();
+        crate::test_scratch::create_dir(&theirs).unwrap();
+        let lead = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         executable(
             &lead.path().join("ls"),
             "echo 'ls: cannot open' >&2; exit 2",
@@ -2615,15 +2634,15 @@ fn below_a_directory_anyone_may_write_the_directories_made_are_the_callers_under
     let mut checked = Vec::new();
     for leg in test_shells(dir.path(), APPLETS, Some(&bin)) {
         let label = leg.0;
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         for (shared, mode) in [("sticky", 0o1777), ("open", 0o777)] {
             let at = case.path().join(shared);
-            std::fs::create_dir(&at).unwrap();
+            crate::test_scratch::create_dir(&at).unwrap();
             std::os::unix::fs::chown(&at, None, Some(gid)).unwrap();
             std::fs::set_permissions(&at, std::fs::Permissions::from_mode(mode)).unwrap();
             // A directory of another's group inside it, not itself open to anyone.
             let cache = at.join("cache");
-            std::fs::create_dir(&cache).unwrap();
+            crate::test_scratch::create_dir(&cache).unwrap();
             std::os::unix::fs::chown(&cache, None, Some(gid)).unwrap();
             std::fs::set_permissions(&cache, std::fs::Permissions::from_mode(0o755)).unwrap();
             for below in [at.join("a/b"), cache.join("a/b")] {
@@ -2685,9 +2704,9 @@ fn a_link_planted_in_a_shared_directory_passes_on_nothing_under_both_shells() {
     let mut checked = Vec::new();
     for leg in test_shells(dir.path(), APPLETS, Some(&bin)) {
         let label = leg.0;
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let theirs = case.path().join("theirs");
-        std::fs::create_dir(&theirs).unwrap();
+        crate::test_scratch::create_dir(&theirs).unwrap();
         std::os::unix::fs::chown(&theirs, None, Some(gid)).unwrap();
         std::fs::set_permissions(&theirs, std::fs::Permissions::from_mode(0o755)).unwrap();
         for (holder, mode, passes) in [
@@ -2696,7 +2715,7 @@ fn a_link_planted_in_a_shared_directory_passes_on_nothing_under_both_shells() {
             ("own", 0o755, true),
         ] {
             let at = case.path().join(holder);
-            std::fs::create_dir(&at).unwrap();
+            crate::test_scratch::create_dir(&at).unwrap();
             std::fs::set_permissions(&at, std::fs::Permissions::from_mode(mode)).unwrap();
             symlink(&theirs, at.join("cache")).unwrap();
             let planted = theirs.join("planted");
@@ -2769,7 +2788,7 @@ fn as_root_the_directories_made_take_another_accounts_owner_under_both_shells() 
     let mut checked = Vec::new();
     for leg in test_shells(dir.path(), APPLETS, Some(&bin)) {
         let label = leg.0;
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let theirs = case.path().join("theirs");
         let quoted = single_quote(&theirs.to_string_lossy());
         let script = format!(
@@ -2802,11 +2821,11 @@ async fn the_native_and_scripted_directories_agree_under_both_shells() {
     std::fs::create_dir(dir.path().join("probe")).unwrap();
     let umask = 0o777 & !mode_of(&dir.path().join("probe"));
     let fixture = |root: &Path| {
-        std::fs::create_dir(root.join("base")).unwrap();
+        crate::test_scratch::create_dir(root.join("base")).unwrap();
         std::os::unix::fs::chown(root.join("base"), None, Some(gid)).unwrap();
         symlink(root.join("base"), root.join("alias")).unwrap();
         std::fs::write(root.join("file"), "").unwrap();
-        std::fs::create_dir(root.join("shared")).unwrap();
+        crate::test_scratch::create_dir(root.join("shared")).unwrap();
         std::os::unix::fs::chown(root.join("shared"), None, Some(gid)).unwrap();
         std::fs::set_permissions(root.join("shared"), std::fs::Permissions::from_mode(0o1777))
             .unwrap();
@@ -2815,8 +2834,8 @@ async fn the_native_and_scripted_directories_agree_under_both_shells() {
     for leg in test_shells(dir.path(), APPLETS, Some(&bin)) {
         let label = leg.0;
         let (scripted, native) = (
-            tempfile::tempdir_in(dir.path()).unwrap(),
-            tempfile::tempdir_in(dir.path()).unwrap(),
+            crate::test_scratch::tempdir_in(dir.path()).unwrap(),
+            crate::test_scratch::tempdir_in(dir.path()).unwrap(),
         );
         fixture(scripted.path());
         fixture(native.path());
@@ -2879,12 +2898,12 @@ fn a_link_put_renames_over_the_path_and_never_links_into_a_directory_under_both_
         None,
     ) {
         let (label, shell, env_path) = &leg;
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let at = |name: &str| case.path().join(name);
-        std::fs::create_dir(at("d1")).unwrap();
-        std::fs::create_dir(at("d2")).unwrap();
+        crate::test_scratch::create_dir(at("d1")).unwrap();
+        crate::test_scratch::create_dir(at("d2")).unwrap();
         std::fs::write(at("f1"), "f").unwrap();
-        std::fs::create_dir(at("w")).unwrap();
+        crate::test_scratch::create_dir(at("w")).unwrap();
         let path = at("w").join("l");
         let link_put = |target: &Path, env_path: Option<&OsString>| {
             let mut command = Command::new(shell);
@@ -2917,7 +2936,7 @@ fn a_link_put_renames_over_the_path_and_never_links_into_a_directory_under_both_
         }
 
         std::fs::remove_file(&path).unwrap();
-        std::fs::create_dir(&path).unwrap();
+        crate::test_scratch::create_dir(&path).unwrap();
         let output = link_put(&at("d1"), env_path.as_ref());
         assert!(!output.status.success(), "{label}: {output:?}");
         assert!(
@@ -2929,7 +2948,7 @@ fn a_link_put_renames_over_the_path_and_never_links_into_a_directory_under_both_
 
         // A directory put at the path after the check: an `ln` that makes it first.
         std::fs::remove_dir(&path).unwrap();
-        let lead = tempfile::tempdir_in(dir.path()).unwrap();
+        let lead = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         executable(
             &lead.path().join("ln"),
             &format!(

@@ -331,7 +331,7 @@ pub(crate) use staged_copy;
 ///   Otherwise it is read from that directory's entry by its name with no link followed
 ///   (one `stat`): a regular file there with one name (a link count of 1) gives its
 ///   owner, its group, and its mode less any set-id or sticky bit; nothing there gives
-///   the directory's own owner and group (the mode stays a plain create's); anything
+///   the directory's own owner and group (the mode stays a new file's); anything
 ///   else there — a symbolic link, a directory, a file with another name elsewhere —
 ///   gives nothing, as without `keep`. An entry that is there but can't be read fails
 ///   the script with nothing created. Only what was left out is filled: a declared
@@ -358,8 +358,8 @@ pub(crate) use staged_copy;
 /// - The owner, then the mode, are set through the descriptor: on the file created, not
 ///   on a name. Each value follows `--`, so it is never read as an option. The owner
 ///   goes first, since `chown` clears the set-id bits a mode may carry. With no mode
-///   given or kept, the file gets the one a plain create would: `0666` less the caller's
-///   umask.
+///   given or kept, the file gets `0644` less the caller's umask, so an open umask never
+///   makes one its group or everyone may write.
 /// - The `sudoers` check runs `visudo -cf` on the staged file; one it rejects is refused.
 /// - The file is flushed to disk (`sync`), and the staged name must still be the file
 ///   held open (same device and inode, the name itself not followed), else the script
@@ -403,7 +403,7 @@ pub const FILE_PUT: &str = concat!(
     r#"got=$(sha512sum <$fd) || exit 1; "#,
     r#"[ "${got%% *}" = "$want" ] || no "the bytes received are not the bytes sent"; "#,
     r#"[ -z "$own" ] || chown -- "$own" $fd || exit 1; "#,
-    r#"[ -n "$mode" ] || mode=$(printf %o "$((0666 & ~0$u))") || exit 1; "#,
+    r#"[ -n "$mode" ] || mode=$(printf %o "$((0644 & ~0$u))") || exit 1; "#,
     r#"chmod -- "$mode" $fd || exit 1; "#,
     r#"[ -z "$chk" ] || "$v" -cf $fd >/dev/null || no "visudo did not accept the new content"; "#,
     r#"sync $fd || exit 1; "#,
@@ -530,13 +530,14 @@ pub const DIR_ATTRS: &str = concat!(
 /// whole chain, when nothing moves underneath the script; anywhere below a directory
 /// anyone may write, the caller's.
 ///
-/// The mode of each directory made is `mkdir`'s: `0777` less the caller's umask. A name
+/// The mode of each directory made is `0755` less the caller's umask (`umask go-w`): one
+/// every account may write would let anyone replace what is put below it. A name
 /// swapped to a link to a fifo between the test and the open would hold the open
 /// waiting for a writer; the `timeout` the script runs under ([`make_dirs_command`])
 /// ends it. Its own refusals exit [`REFUSED_EXIT`]; a tool that fails exits with that
 /// failure's status.
 pub const MAKE_DIRS: &str = concat!(
-    r#"p=$1; fd=/proc/self/fd/3; "#,
+    r#"umask go-w; p=$1; fd=/proc/self/fd/3; "#,
     refusal!(""),
     absolute_path!(),
     strip_trailing_slashes!(),
@@ -757,15 +758,15 @@ pub fn parse_snapshot(output: &[u8]) -> Option<Snapshot> {
 /// What a file write gives the mode, owner, and group its [`FileAttrs`] leave out.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Unset {
-    /// What a plain create by the writer gives: the writer's owner and group, and `0666`
-    /// less its umask. zap's own files and the files a plan's steps install (a user's
+    /// A new file of the writer's: the writer's owner and group, and `0644` less its
+    /// umask. zap's own files and the files a plan's steps install (a user's
     /// keys and sudoers, an apt list, the nftables ruleset, `/etc/fstab`) take this:
     /// their owner is the writer's whatever someone left at the path.
     #[default]
     Fresh,
     /// What the path already has: a regular file there keeps its owner, group, and mode
     /// (less any set-id or sticky bit); with nothing there, the new file takes its
-    /// directory's owner and group and a plain create's mode; anything else there (a
+    /// directory's owner and group and the mode of [`Fresh`](Self::Fresh); anything else there (a
     /// symbolic link, which the write replaces, or a file with a second name — a hard
     /// link) gives nothing, as [`Fresh`](Self::Fresh). So does anywhere below a directory
     /// with its sticky bit set or that anyone may write (`/tmp`), on the path as written

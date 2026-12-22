@@ -86,7 +86,7 @@ fn fixture(dir: &Path) -> Fixture {
 /// A copy of `fixture` for one extraction to consume, in a directory of its own, with
 /// the mode a content-cache entry has (`0600`), which the upload keeps.
 fn staged(case: &Path, fixture: &Path) -> PathBuf {
-    let stage = tempfile::tempdir_in(case).unwrap().keep();
+    let stage = crate::test_scratch::tempdir_in(case).unwrap().keep();
     let name = fixture.file_name().unwrap();
     let staged = stage.join(name);
     std::fs::copy(fixture, &staged).unwrap();
@@ -149,7 +149,7 @@ fn an_archive_is_extracted_without_its_modes_of_privilege_under_both_shells() {
     let mut checked = Vec::new();
     for leg in test_shells(dir.path(), APPLETS, Some(&bin)) {
         let label = leg.0;
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let at = |name: &str| case.path().join(name);
         let mut formats = vec![("gz", fixture.gz.clone(), GZ)];
         if let Some(xz) = &fixture.xz {
@@ -216,7 +216,7 @@ fn an_archive_is_extracted_without_its_modes_of_privilege_under_both_shells() {
             ("this pin", Some("NEW"), true),
             ("no sentinel", None, false),
         ] {
-            let dest = tempfile::tempdir_in(case.path()).unwrap().keep();
+            let dest = crate::test_scratch::tempdir_in(case.path()).unwrap().keep();
             std::fs::write(dest.join("theirs"), "KEEP").unwrap();
             if let Some(recorded) = recorded {
                 std::fs::write(dest.join(".zap_remote_hash"), recorded).unwrap();
@@ -246,7 +246,7 @@ fn an_archive_is_extracted_without_its_modes_of_privilege_under_both_shells() {
                 assert!(archive.exists(), "{label}: {what}: the archive is left");
             }
         }
-        let empty = tempfile::tempdir_in(case.path()).unwrap().keep();
+        let empty = crate::test_scratch::tempdir_in(case.path()).unwrap().keep();
         let archive = staged(case.path(), &fixture.gz);
         let output = extract(&leg, &archive, &empty.to_string_lossy(), GZ, Some("NEW"));
         assert!(output.status.success(), "{label}: empty: {output:?}");
@@ -258,7 +258,7 @@ fn an_archive_is_extracted_without_its_modes_of_privilege_under_both_shells() {
 
         // With no pin, a sentinel authorizes nothing: a destination holding files is
         // refused whatever its sentinel says.
-        let dest = tempfile::tempdir_in(case.path()).unwrap().keep();
+        let dest = crate::test_scratch::tempdir_in(case.path()).unwrap().keep();
         std::fs::write(dest.join("theirs"), "KEEP").unwrap();
         std::fs::write(dest.join(".zap_remote_hash"), "OLD").unwrap();
         let archive = staged(case.path(), &fixture.gz);
@@ -297,7 +297,7 @@ fn only_the_pinned_archive_is_extracted_under_both_shells() {
     let mut checked = Vec::new();
     for leg in test_shells(dir.path(), APPLETS, Some(&bin)) {
         let label = leg.0;
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let refused = |what: &str, archive: &Path, prefix: &str, digest: &str, why: &str| {
             let dest = case.path().join(format!("{what} dest"));
             let step = extract_archive_command(
@@ -421,7 +421,7 @@ fn only_the_pinned_archive_is_extracted_under_both_shells() {
         // owned by neither the account running the script (a stand-in `id` answers
         // another) nor the one `sudo` was run by
         let archive = staged(case.path(), &fixture.gz);
-        let lead = tempfile::tempdir_in(dir.path()).unwrap();
+        let lead = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         executable(&lead.path().join("id"), &format!("echo {}", me + 1));
         let led = (
             label,
@@ -467,10 +467,10 @@ fn an_extraction_follows_no_link_at_its_destination_under_both_shells() {
     let mut checked = Vec::new();
     for leg in test_shells(dir.path(), APPLETS, Some(&bin)) {
         let (label, shell, env_path) = &leg;
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let at = |name: &str| case.path().join(name);
         let real = at("real");
-        std::fs::create_dir(&real).unwrap();
+        crate::test_scratch::create_dir(&real).unwrap();
         std::fs::write(real.join("theirs"), "KEEP").unwrap();
         std::fs::write(real.join(".zap_remote_hash"), "OLD").unwrap();
         symlink(&real, at("alias")).unwrap();
@@ -565,7 +565,7 @@ fn an_extraction_follows_no_link_at_its_destination_under_both_shells() {
         // stand-in replaces the directory it just made inside the staging directory
         // with one. The descriptor check stops there, before `tar`, and nothing lands
         // where the link leads.
-        let lead = tempfile::tempdir_in(dir.path()).unwrap();
+        let lead = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let swapped = at("swapped");
         executable(
             &lead.path().join("mkdir"),
@@ -601,7 +601,7 @@ fn an_extraction_follows_no_link_at_its_destination_under_both_shells() {
         // A link swapped in at the destination's name after the first look: a `tar`
         // stand-in plants one as it extracts. The rename onto the name replaces no link
         // and goes through none; nothing is extracted where it leads.
-        let lead = tempfile::tempdir_in(dir.path()).unwrap();
+        let lead = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let planted = at("planted");
         executable(
             &lead.path().join("tar"),
@@ -709,12 +709,12 @@ fn an_extraction_lands_in_the_directory_it_checked_under_both_shells() {
     let mut checked = Vec::new();
     for leg in test_shells(dir.path(), APPLETS, Some(&bin)) {
         let (label, shell, env_path) = &leg;
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let at = |name: &str| case.path().join(name);
         let quoted = |path: &Path| zap_types::shell::single_quote(&path.to_string_lossy());
-        std::fs::create_dir(at("theirs")).unwrap();
+        crate::test_scratch::create_dir(at("theirs")).unwrap();
         // The by-name `stat` is the one without `-L`: the script's last look at the name.
-        let lead = tempfile::tempdir_in(dir.path()).unwrap();
+        let lead = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         executable(
             &lead.path().join("stat"),
             &format!(
@@ -771,7 +771,7 @@ fn the_sentinel_replaces_a_link_the_archive_carried_under_both_shells() {
     let mut checked = Vec::new();
     for leg in test_shells(dir.path(), APPLETS, Some(&bin)) {
         let label = leg.0;
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let victim = case.path().join("victim");
         std::fs::write(&victim, "ORIGINAL").unwrap();
         let dest = case.path().join("tree");
@@ -867,7 +867,7 @@ fn an_extraction_links_no_file_outside_the_archive_under_both_shells() {
     let mut checked = Vec::new();
     for leg in test_shells(dir.path(), APPLETS, Some(&bin)) {
         let label = leg.0;
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let victim = case.path().join("victim");
         std::fs::write(&victim, "ORIGINAL").unwrap();
         let fifo = case.path().join("victim.fifo");
@@ -959,7 +959,7 @@ fn deploy_shells(dir: &Path, bin: &Path) -> Vec<Leg> {
             if label != "busybox" || own {
                 return (label, shell, path);
             }
-            let extra = tempfile::tempdir_in(dir).unwrap().keep();
+            let extra = crate::test_scratch::tempdir_in(dir).unwrap().keep();
             symlink(&host_flock, extra.join("flock")).unwrap();
             let path = std::env::join_paths(
                 path.iter()
@@ -1095,7 +1095,7 @@ fn the_deploy_script_extracts_only_the_archive_it_was_told_of_under_both_shells(
     let dir = crate::test_scratch::tempdir();
     let bin = stand_in_bin(dir.path());
     let src = dir.path().join("release-src");
-    std::fs::create_dir(&src).unwrap();
+    crate::test_scratch::create_dir(&src).unwrap();
     std::fs::write(src.join("f.txt"), "release").unwrap();
     std::fs::write(src.join("server"), "#!/bin/sh\n").unwrap();
     std::fs::set_permissions(src.join("server"), std::fs::Permissions::from_mode(0o4755)).unwrap();
@@ -1104,7 +1104,7 @@ fn the_deploy_script_extracts_only_the_archive_it_was_told_of_under_both_shells(
     let bytes = std::fs::read(&archive).unwrap();
     let digest = sha512_hex(&bytes);
     // A release that ships a directory where a shared file is linked.
-    std::fs::create_dir(src.join(".env")).unwrap();
+    crate::test_scratch::create_dir(src.join(".env")).unwrap();
     std::fs::write(src.join(".env").join("inside"), "shipped").unwrap();
     let shadowing_archive = dir.path().join("shadowing.tar.gz");
     assert!(
@@ -1117,7 +1117,7 @@ fn the_deploy_script_extracts_only_the_archive_it_was_told_of_under_both_shells(
     let mut checked = Vec::new();
     for leg in deploy_shells(dir.path(), &bin) {
         let (label, shell, env_path) = &leg;
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let app = case.path().join("it's an app");
         std::fs::create_dir_all(app.join("shared")).unwrap();
         std::fs::write(app.join("shared").join(".env"), "A=1\n").unwrap();
@@ -1133,7 +1133,7 @@ fn the_deploy_script_extracts_only_the_archive_it_was_told_of_under_both_shells(
         let line = format!("{digest}\n");
         // A live release under a name that a shell, `printf` and JSON would each read as
         // more than text, which the plan reads and the script checks again.
-        std::fs::create_dir(app.join("releases")).unwrap();
+        crate::test_scratch::create_dir(app.join("releases")).unwrap();
         symlink(
             app.join("releases").join(PREVIOUS_VERSION),
             app.join("current"),
@@ -1301,7 +1301,7 @@ fn the_deploy_script_extracts_only_the_archive_it_was_told_of_under_both_shells(
                 "can be written by other users",
             ),
         ] {
-            let lead = tempfile::tempdir_in(dir.path()).unwrap();
+            let lead = crate::test_scratch::tempdir_in(dir.path()).unwrap();
             if let Some(id) = id {
                 executable(&lead.path().join("id"), id);
             }
@@ -1380,7 +1380,7 @@ fn the_deploy_script_extracts_only_the_archive_it_was_told_of_under_both_shells(
         for (version, existing) in [("v9", false), ("v10", true)] {
             let release = app.join("releases").join(version);
             if existing {
-                std::fs::create_dir(&release).unwrap();
+                crate::test_scratch::create_dir(&release).unwrap();
                 std::fs::write(release.join("kept"), "x").unwrap();
             }
             let output = deployed(version, &["false"]);
@@ -1411,9 +1411,9 @@ fn the_deploy_script_extracts_only_the_archive_it_was_told_of_under_both_shells(
             ),
         ] {
             let release = app.join("releases").join(version);
-            std::fs::create_dir(&release).unwrap();
+            crate::test_scratch::create_dir(&release).unwrap();
             std::fs::write(release.join("kept"), "x").unwrap();
-            let lead = tempfile::tempdir_in(dir.path()).unwrap();
+            let lead = crate::test_scratch::tempdir_in(dir.path()).unwrap();
             executable(&lead.path().join("mv"), &mv);
             let (script, remote) = deploy_script(&app, version, &[]);
             upload(&remote, 0o600);
@@ -1445,7 +1445,7 @@ fn the_deploy_script_holds_the_app_lock_under_both_shells() {
     let dir = crate::test_scratch::tempdir();
     let bin = stand_in_bin(dir.path());
     let src = dir.path().join("release-src");
-    std::fs::create_dir(&src).unwrap();
+    crate::test_scratch::create_dir(&src).unwrap();
     std::fs::write(src.join("f.txt"), "release").unwrap();
     let archive = dir.path().join("release.tar.gz");
     assert!(host_tar(&["-czf"], &archive, &src, "."), "a host tar");
@@ -1455,7 +1455,7 @@ fn the_deploy_script_holds_the_app_lock_under_both_shells() {
     let mut checked = Vec::new();
     for leg in deploy_shells(dir.path(), &bin) {
         let (label, shell, env_path) = &leg;
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let app = case.path().join("it's an app");
         std::fs::create_dir_all(app.join("shared")).unwrap();
         std::fs::write(app.join("shared").join(".env"), "A=1\n").unwrap();
@@ -1499,8 +1499,8 @@ fn the_deploy_script_holds_the_app_lock_under_both_shells() {
         // Another deploy holds it: this one stops at once, and what lies in `releases/`
         // — the other's staging and its release moved aside — is left as it is.
         let releases = app.join("releases");
-        std::fs::create_dir(releases.join(".zap-stage")).unwrap();
-        std::fs::create_dir(releases.join(".zap-old-v2")).unwrap();
+        crate::test_scratch::create_dir(releases.join(".zap-stage")).unwrap();
+        crate::test_scratch::create_dir(releases.join(".zap-old-v2")).unwrap();
         let held = HeldLock::take(&lock);
         let (output, remote) = deployed("v2", &[]);
         drop(held);
@@ -1585,7 +1585,7 @@ fn the_deploy_script_recovers_what_a_dead_deploy_left_under_both_shells() {
     let dir = crate::test_scratch::tempdir();
     let bin = stand_in_bin(dir.path());
     let src = dir.path().join("release-src");
-    std::fs::create_dir(&src).unwrap();
+    crate::test_scratch::create_dir(&src).unwrap();
     std::fs::write(src.join("f.txt"), "release").unwrap();
     let archive = dir.path().join("release.tar.gz");
     assert!(host_tar(&["-czf"], &archive, &src, "."), "a host tar");
@@ -1595,7 +1595,7 @@ fn the_deploy_script_recovers_what_a_dead_deploy_left_under_both_shells() {
     let mut checked = Vec::new();
     for leg in deploy_shells(dir.path(), &bin) {
         let (label, shell, env_path) = &leg;
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let app = case.path().join("it's an app");
         std::fs::create_dir_all(app.join("shared")).unwrap();
         std::fs::write(app.join("shared").join(".env"), "A=1\n").unwrap();
@@ -1611,7 +1611,7 @@ fn the_deploy_script_recovers_what_a_dead_deploy_left_under_both_shells() {
             feed(shell, env_path.as_ref(), &stdin)
         };
         let planted = |name: &str, content: &str| {
-            std::fs::create_dir(releases.join(name)).unwrap();
+            crate::test_scratch::create_dir(releases.join(name)).unwrap();
             std::fs::write(releases.join(name).join("kept"), content).unwrap();
         };
         let output = deployed("v1", &line);
@@ -1689,7 +1689,7 @@ fn the_deploy_script_stops_when_current_moved_since_its_plan_under_both_shells()
     let dir = crate::test_scratch::tempdir();
     let bin = stand_in_bin(dir.path());
     let src = dir.path().join("release-src");
-    std::fs::create_dir(&src).unwrap();
+    crate::test_scratch::create_dir(&src).unwrap();
     std::fs::write(src.join("f.txt"), "release").unwrap();
     let archive = dir.path().join("release.tar.gz");
     assert!(host_tar(&["-czf"], &archive, &src, "."), "a host tar");
@@ -1699,7 +1699,7 @@ fn the_deploy_script_stops_when_current_moved_since_its_plan_under_both_shells()
     let mut checked = Vec::new();
     for leg in deploy_shells(dir.path(), &bin) {
         let (label, shell, env_path) = &leg;
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let app = case.path().join("it's an app");
         std::fs::create_dir_all(app.join("shared")).unwrap();
         std::fs::write(app.join("shared").join(".env"), "A=1\n").unwrap();
@@ -1724,7 +1724,7 @@ fn the_deploy_script_stops_when_current_moved_since_its_plan_under_both_shells()
         let (output, _) = run(deploy_script(&app, "v2", &[]));
         assert!(output.status.success(), "{label}: {output:?}");
         let v2 = releases.join("v2");
-        std::fs::create_dir(releases.join(".zap-stage")).unwrap();
+        crate::test_scratch::create_dir(releases.join(".zap-stage")).unwrap();
         let (output, remote) = run(stale);
         assert!(!output.status.success(), "{label}: {output:?}");
         assert!(
@@ -1784,7 +1784,7 @@ fn the_deploy_script_marks_its_swap_and_only_warns_after_it_under_both_shells() 
     let dir = crate::test_scratch::tempdir();
     let bin = stand_in_bin(dir.path());
     let src = dir.path().join("release-src");
-    std::fs::create_dir(&src).unwrap();
+    crate::test_scratch::create_dir(&src).unwrap();
     std::fs::write(src.join("f.txt"), "release").unwrap();
     let archive = dir.path().join("release.tar.gz");
     assert!(host_tar(&["-czf"], &archive, &src, "."), "a host tar");
@@ -1802,7 +1802,7 @@ fn the_deploy_script_marks_its_swap_and_only_warns_after_it_under_both_shells() 
     let mut checked = Vec::new();
     for leg in deploy_shells(dir.path(), &bin) {
         let (label, shell, env_path) = &leg;
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let app = case.path().join("it's an app");
         std::fs::create_dir_all(app.join("shared")).unwrap();
         std::fs::write(app.join("shared").join(".env"), "A=1\n").unwrap();
@@ -1818,7 +1818,7 @@ fn the_deploy_script_marks_its_swap_and_only_warns_after_it_under_both_shells() 
             let release = releases.join(name);
             std::fs::create_dir_all(&release).unwrap();
             if i == 0 {
-                std::fs::create_dir(release.join("held")).unwrap();
+                crate::test_scratch::create_dir(release.join("held")).unwrap();
                 std::fs::write(release.join("held").join("f"), "x").unwrap();
                 std::fs::set_permissions(
                     release.join("held"),
@@ -1949,7 +1949,7 @@ fn the_rollback_re_points_only_its_own_release_under_both_shells() {
     let mut checked = Vec::new();
     for leg in deploy_shells(dir.path(), &bin) {
         let label = leg.0;
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let app = case.path().join("it's an app");
         let releases = app.join("releases");
         for name in ["v1", "v2", "v3"] {
@@ -2044,12 +2044,12 @@ fn the_release_prune_removes_only_old_releases_under_both_shells() {
     for (label, shell, env_path) in test_shells(dir.path(), &["sort", "rm"], None) {
         // An app with `releases` (name, age in seconds), `current` aimed at `live`.
         let app_with = |releases: &[(&str, u64)], live: Option<&str>| {
-            let case = tempfile::tempdir_in(dir.path()).unwrap();
+            let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
             let app = case.path().join("it's an app");
             std::fs::create_dir_all(app.join("releases")).unwrap();
             for (name, age) in releases {
                 let release = app.join("releases").join(name);
-                std::fs::create_dir(&release).unwrap();
+                crate::test_scratch::create_dir(&release).unwrap();
                 std::fs::write(release.join("f"), "x").unwrap();
                 aged(&release, *age);
             }
@@ -2100,7 +2100,7 @@ fn the_release_prune_removes_only_old_releases_under_both_shells() {
         let releases = app.join("releases");
         std::fs::write(releases.join("dddd001"), "a file").unwrap();
         let elsewhere = app.join("elsewhere");
-        std::fs::create_dir(&elsewhere).unwrap();
+        crate::test_scratch::create_dir(&elsewhere).unwrap();
         std::fs::write(elsewhere.join("kept"), "x").unwrap();
         symlink(&elsewhere, releases.join("eeee001")).unwrap();
         assert_eq!(
@@ -2319,7 +2319,7 @@ fn the_release_prune_without_sort_removes_nothing_and_says_so_under_both_shells(
     let dir = crate::test_scratch::tempdir();
     let mut checked = Vec::new();
     for (label, shell, env_path) in test_shells(dir.path(), &["rm"], None) {
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let app = case.path().join("app");
         let releases = app.join("releases");
         for name in ["aaaa001", "aaaa002", "aaaa003", "bbbb001"] {
@@ -2411,7 +2411,7 @@ fn as_root_an_archive_lands_owned_by_root_without_its_set_id_bits_under_both_she
     let mut checked = Vec::new();
     for leg in deploy_shells(dir.path(), &bin) {
         let label = leg.0;
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let dest = case.path().join("tree");
         let archive = staged(case.path(), &foreign);
         let step = extract_command(
@@ -2436,7 +2436,7 @@ fn as_root_an_archive_lands_owned_by_root_without_its_set_id_bits_under_both_she
 
         // The same root, a plain `tar -x`: the archive's owner and its set-id bit.
         let plain = case.path().join("plain");
-        std::fs::create_dir(&plain).unwrap();
+        crate::test_scratch::create_dir(&plain).unwrap();
         let archive = staged(case.path(), &foreign);
         let output = run_as_fake_root(
             &fakeroot,
@@ -2521,9 +2521,9 @@ fn a_re_extract_below_a_shared_directory_keeps_nothing_under_both_shells() {
     let mut checked = Vec::new();
     for leg in test_shells(dir.path(), APPLETS, Some(&bin)) {
         let label = leg.0;
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let replaced = |dest: &Path| {
-            std::fs::create_dir(dest).unwrap();
+            crate::test_scratch::create_dir(dest).unwrap();
             std::fs::write(dest.join("theirs"), "OLD").unwrap();
             std::fs::write(dest.join(".zap_remote_hash"), "OLD").unwrap();
             std::os::unix::fs::chown(dest, None, Some(gid)).unwrap();
@@ -2534,7 +2534,7 @@ fn a_re_extract_below_a_shared_directory_keeps_nothing_under_both_shells() {
             (meta.mode() & 0o7777, meta.uid(), meta.gid())
         };
         let theirs = case.path().join("theirs");
-        std::fs::create_dir(&theirs).unwrap();
+        crate::test_scratch::create_dir(&theirs).unwrap();
         std::os::unix::fs::chown(&theirs, None, Some(gid)).unwrap();
         std::fs::set_permissions(&theirs, std::fs::Permissions::from_mode(0o755)).unwrap();
         for (holder, mode, kept) in [
@@ -2543,7 +2543,7 @@ fn a_re_extract_below_a_shared_directory_keeps_nothing_under_both_shells() {
             ("own", 0o755, true),
         ] {
             let at = case.path().join(holder);
-            std::fs::create_dir(&at).unwrap();
+            crate::test_scratch::create_dir(&at).unwrap();
             std::fs::set_permissions(&at, std::fs::Permissions::from_mode(mode)).unwrap();
             symlink(&theirs, at.join("cache")).unwrap();
             for dest in [at.join("tree"), at.join("cache").join(holder)] {
@@ -2652,7 +2652,7 @@ fn a_re_extract_keeps_the_destinations_owner_and_mode_under_both_shells() {
     // An archive of a tree's `.`, as `tar -C src .` makes one: its first member is
     // `./`, mode 0755, extracted with no components stripped.
     let dotted_src = dir.path().join("dotted-src");
-    std::fs::create_dir(&dotted_src).unwrap();
+    crate::test_scratch::create_dir(&dotted_src).unwrap();
     std::fs::write(dotted_src.join("f.txt"), "payload").unwrap();
     std::fs::set_permissions(&dotted_src, std::fs::Permissions::from_mode(0o755)).unwrap();
     let dotted = dir.path().join("dotted.tar.gz");
@@ -2664,10 +2664,10 @@ fn a_re_extract_keeps_the_destinations_owner_and_mode_under_both_shells() {
     let mut checked = Vec::new();
     for leg in test_shells(dir.path(), APPLETS, Some(&bin)) {
         let label = leg.0;
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let replaced = |name: &str| {
             let dest = case.path().join(name);
-            std::fs::create_dir(&dest).unwrap();
+            crate::test_scratch::create_dir(&dest).unwrap();
             std::fs::write(dest.join("theirs"), "OLD").unwrap();
             std::fs::write(dest.join(".zap_remote_hash"), "OLD").unwrap();
             std::os::unix::fs::chown(&dest, None, Some(gid)).unwrap();
@@ -2678,7 +2678,7 @@ fn a_re_extract_keeps_the_destinations_owner_and_mode_under_both_shells() {
         // In a set-group-id parent, the remade destination inherits the bit from
         // `mkdir`; giving back the removed one's mode clears it.
         let set_gid = case.path().join("set-gid");
-        std::fs::create_dir(&set_gid).unwrap();
+        crate::test_scratch::create_dir(&set_gid).unwrap();
         std::fs::set_permissions(&set_gid, std::fs::Permissions::from_mode(0o2775)).unwrap();
         for (name, archive, mode) in [
             ("kept", &fixture.gz, GZ),
@@ -2715,7 +2715,7 @@ fn a_re_extract_keeps_the_destinations_owner_and_mode_under_both_shells() {
             ),
         ] {
             let dest = replaced(name);
-            let lead = tempfile::tempdir_in(dir.path()).unwrap();
+            let lead = crate::test_scratch::tempdir_in(dir.path()).unwrap();
             executable(&lead.path().join("id"), &answer);
             let archive = staged(case.path(), &fixture.gz);
             // the archive's own check reads the uploader from `sudo`'s `SUDO_UID` first,
@@ -2802,7 +2802,7 @@ fn a_failed_re_extract_leaves_the_old_tree_and_its_retry_replaces_it_under_both_
     let bin = stand_in_bin(dir.path());
     // `tar -C src .`, with a `./` member whose mode no destination here has.
     let dotted_src = dir.path().join("dotted-src");
-    std::fs::create_dir(&dotted_src).unwrap();
+    crate::test_scratch::create_dir(&dotted_src).unwrap();
     std::fs::write(dotted_src.join("f.txt"), "payload").unwrap();
     std::fs::set_permissions(&dotted_src, std::fs::Permissions::from_mode(0o701)).unwrap();
     let dotted = dir.path().join("dotted.tar.gz");
@@ -2818,7 +2818,7 @@ fn a_failed_re_extract_leaves_the_old_tree_and_its_retry_replaces_it_under_both_
     let mut checked = Vec::new();
     for leg in test_shells(dir.path(), APPLETS, Some(&bin)) {
         let label = leg.0;
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
 
         // Made fresh, and an empty one replaced: neither takes the `./` mode.
         let fresh = case.path().join("fresh");
@@ -2828,7 +2828,7 @@ fn a_failed_re_extract_leaves_the_old_tree_and_its_retry_replaces_it_under_both_
         assert!(fresh.join("f.txt").exists(), "{label} fresh");
         assert_eq!(mode_of(&fresh), 0o755, "{label} fresh: mkdir's mode");
         let placed = case.path().join("placed");
-        std::fs::create_dir(&placed).unwrap();
+        crate::test_scratch::create_dir(&placed).unwrap();
         std::os::unix::fs::chown(&placed, None, Some(gid)).unwrap();
         std::fs::set_permissions(&placed, std::fs::Permissions::from_mode(0o2750)).unwrap();
         let archive = staged(case.path(), &dotted);
@@ -2850,7 +2850,7 @@ fn a_failed_re_extract_leaves_the_old_tree_and_its_retry_replaces_it_under_both_
 
         // A re-extract that fails, then its retry.
         let dest = case.path().join("retried");
-        std::fs::create_dir(&dest).unwrap();
+        crate::test_scratch::create_dir(&dest).unwrap();
         std::fs::write(dest.join("theirs"), "OLD").unwrap();
         std::fs::write(dest.join(".zap_remote_hash"), "OLD").unwrap();
         std::os::unix::fs::chown(&dest, None, Some(gid)).unwrap();
@@ -2960,9 +2960,9 @@ fn tar_runs_in_a_staging_directory_of_the_extracting_users_under_both_shells() {
     let mut checked = Vec::new();
     for leg in test_shells(dir.path(), APPLETS, Some(&bin)) {
         let (label, shell, env_path) = &leg;
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let seen = case.path().join("seen");
-        let lead = tempfile::tempdir_in(dir.path()).unwrap();
+        let lead = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         executable(
             &lead.path().join("tar"),
             &format!(
@@ -2980,7 +2980,7 @@ fn tar_runs_in_a_staging_directory_of_the_extracting_users_under_both_shells() {
         let led = (*label, shell.clone(), Some(path));
 
         let dest = case.path().join("tree");
-        std::fs::create_dir(&dest).unwrap();
+        crate::test_scratch::create_dir(&dest).unwrap();
         std::fs::write(dest.join(".zap_remote_hash"), "OLD").unwrap();
         let inode = std::fs::metadata(&dest).unwrap().ino();
         let archive = staged(case.path(), &fixture.gz);
@@ -3049,9 +3049,9 @@ fn a_failed_swap_puts_the_old_tree_back_under_both_shells() {
     let mut checked = Vec::new();
     for leg in test_shells(dir.path(), APPLETS, Some(&bin)) {
         let (label, shell, env_path) = &leg;
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         for (what, refused) in [("put back", "*/new"), ("left aside", "*/new|*/old")] {
-            let lead = tempfile::tempdir_in(dir.path()).unwrap();
+            let lead = crate::test_scratch::tempdir_in(dir.path()).unwrap();
             executable(
                 &lead.path().join("mv"),
                 &format!(
@@ -3067,7 +3067,7 @@ fn a_failed_swap_puts_the_old_tree_back_under_both_shells() {
                 Some(led_by(lead.path(), env_path.as_ref())),
             );
             let dest = case.path().join(what);
-            std::fs::create_dir(&dest).unwrap();
+            crate::test_scratch::create_dir(&dest).unwrap();
             std::fs::write(dest.join("theirs"), "OLD").unwrap();
             std::fs::write(dest.join(".zap_remote_hash"), "OLD").unwrap();
             let archive = staged(case.path(), &fixture.gz);
@@ -3120,15 +3120,15 @@ fn the_staging_directory_is_held_open_under_both_shells() {
         let quoted = |path: &Path| zap_types::shell::single_quote(&path.to_string_lossy());
         // A marked destination to replace, in a case of its own.
         let case_with = |planted: Option<(&str, u32, bool)>| {
-            let case = tempfile::tempdir_in(dir.path()).unwrap();
+            let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
             let dest = case.path().join("dest");
-            std::fs::create_dir(&dest).unwrap();
+            crate::test_scratch::create_dir(&dest).unwrap();
             std::fs::write(dest.join("theirs"), "OLD").unwrap();
             std::fs::write(dest.join(".zap_remote_hash"), "OLD").unwrap();
-            std::fs::create_dir(case.path().join("aside")).unwrap();
+            crate::test_scratch::create_dir(case.path().join("aside")).unwrap();
             // Where a planted link leads: private, empty, and this account's, as the
             // staging directory is, so only the name check tells them apart.
-            std::fs::create_dir(case.path().join("elsewhere")).unwrap();
+            crate::test_scratch::create_dir(case.path().join("elsewhere")).unwrap();
             std::fs::set_permissions(
                 case.path().join("elsewhere"),
                 std::fs::Permissions::from_mode(0o700),
@@ -3136,7 +3136,7 @@ fn the_staging_directory_is_held_open_under_both_shells() {
             .unwrap();
             if let Some((name, mode, keep)) = planted {
                 let planted = case.path().join(name);
-                std::fs::create_dir(&planted).unwrap();
+                crate::test_scratch::create_dir(&planted).unwrap();
                 if keep {
                     std::fs::write(planted.join("keep"), "MINE").unwrap();
                 }
@@ -3145,7 +3145,7 @@ fn the_staging_directory_is_held_open_under_both_shells() {
             case
         };
         let led = |stand_in: &str, body: &str| {
-            let lead = tempfile::tempdir_in(dir.path()).unwrap().keep();
+            let lead = crate::test_scratch::tempdir_in(dir.path()).unwrap().keep();
             executable(&lead.join(stand_in), body);
             (
                 *label,
@@ -3217,7 +3217,7 @@ fn the_staging_directory_is_held_open_under_both_shells() {
         // descriptor holds where the link led, and that is refused.
         {
             let case = case_with(None);
-            let lead = tempfile::tempdir_in(dir.path()).unwrap().keep();
+            let lead = crate::test_scratch::tempdir_in(dir.path()).unwrap().keep();
             executable(
                 &lead.join("mktemp"),
                 &format!(
@@ -3244,7 +3244,7 @@ fn the_staging_directory_is_held_open_under_both_shells() {
             let output = extract(&leg, &archive, &dest.to_string_lossy(), GZ, Some("NEW"));
             // Ours, put back at its name, is the empty one `rmdir` removed.
             assert_eq!(staging_left(case.path()), Vec::<String>::new(), "{label}");
-            std::fs::create_dir(case.path().join("aside").join("ours")).unwrap();
+            crate::test_scratch::create_dir(case.path().join("aside").join("ours")).unwrap();
             untouched(case.path(), "a link put back", &output);
             assert!(
                 archive.exists(),
@@ -3335,9 +3335,9 @@ fn a_failed_owner_or_mode_leaves_the_old_tree_under_both_shells() {
     let mut checked = Vec::new();
     for leg in test_shells(dir.path(), APPLETS, Some(&bin)) {
         let (label, shell, env_path) = &leg;
-        let case = tempfile::tempdir_in(dir.path()).unwrap();
+        let case = crate::test_scratch::tempdir_in(dir.path()).unwrap();
         let failing = |tool: &str| {
-            let lead = tempfile::tempdir_in(dir.path()).unwrap().keep();
+            let lead = crate::test_scratch::tempdir_in(dir.path()).unwrap().keep();
             executable(&lead.join(tool), "exit 1");
             (
                 *label,
@@ -3346,7 +3346,7 @@ fn a_failed_owner_or_mode_leaves_the_old_tree_under_both_shells() {
             )
         };
         let dest = case.path().join("tree");
-        std::fs::create_dir(&dest).unwrap();
+        crate::test_scratch::create_dir(&dest).unwrap();
         std::fs::write(dest.join("theirs"), "OLD").unwrap();
         std::fs::write(dest.join(".zap_remote_hash"), "OLD").unwrap();
         std::os::unix::fs::chown(&dest, None, Some(gid)).unwrap();

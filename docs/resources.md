@@ -434,7 +434,7 @@ zap.directory({id: 'app-dir', path: '/opt/app', mode: '755'});
 
 Zap makes the directory and any missing parents. Each one it makes, the
 directory itself included, takes the owner and group of the nearest directory
-that was already there, and the mode a plain `mkdir` gives; then the declared
+that was already there, and mode `0755` less the writer's umask; then the declared
 mode, owner, and group are set. So an owner or group left unset is inherited
 from above, and an existing directory keeps its own. Anywhere below a directory
 with its sticky bit set or that every account may write (`/tmp`, `/var/tmp`,
@@ -456,7 +456,7 @@ these sources, selected by `content.type`: `inline`, `template`, `source`, or
 The file's parent directory is created automatically if missing, like
 `mkdir -p`: each directory made takes the owner and group of the nearest one
 that was already there (the writer's, below a directory anyone may write, as in
-[`directory`](#directory)), and the mode a plain `mkdir` gives; an existing one
+[`directory`](#directory)), and mode `0755` less the writer's umask; an existing one
 is left as it is. A separate `directory` resource is only needed when the directory
 itself wants a managed mode or owner.
 
@@ -471,9 +471,8 @@ reads as drift). Use [`link`](#link) for a symlink.
 
 A mode, owner, or group the file leaves unset is kept: a rewrite gives the new
 content the owner and group of the file it replaces, and its mode without any
-set-id or sticky bit. A new file takes its directory's owner and group, and the
-mode a plain create gives (`0666` less the writer's umask). A symlink at the
-path, or a file with a second name (a hard link), keeps nothing; the file that
+set-id or sticky bit. A new file takes its directory's owner and group, and mode
+`0644` less the writer's umask. A symlink at the path, or a file with a second name (a hard link), keeps nothing; the file that
 replaces it is the writer's. Nothing is kept anywhere below a directory with its
 sticky bit set or that every account may write (`/tmp`, `/var/tmp`, `/dev/shm`),
 however deep, on the path as written or where its links lead: anyone could have

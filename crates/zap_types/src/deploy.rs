@@ -2452,7 +2452,7 @@ printf 'Deployed version %s\n' 'abc1234'"#;
 
         assert_eq!(
             deploy_plan_hash(&plan_deploy(&opts(), &target(), &ctx())).unwrap(),
-            "560908e46c1161d854dbf12b3c3dbd320efefbd82bc517d956034b8d43757239"
+            "d04ae8ce6389157b1ced2c42356296abbce764077a68089c2554a5ecb8f56af4"
         );
     }
 

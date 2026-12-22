@@ -1149,11 +1149,11 @@ mod tests {
                     user: Some("deploy".to_owned()),
                 }
             ),
-            "bd04bdcde5af4cf7f18a99fe325017e7d646962b4dcf204a033c34f4d7e1a3be",
+            "bb1d0b4cb14402e7e4d7b4fc45765a96025c533006c797866d8dc078eb95a80d",
         );
         assert_eq!(
             hash(&Target::local(), &local_machine()),
-            "5b17662d7d58fcd1231fb7f8dea617074fabca783783f46b87d7c9920636fe5d"
+            "8c14f4252f6b42f134efcd3661e90cb86e1ec7ccc5d35b929915bd7ef8498f9d"
         );
     }
 

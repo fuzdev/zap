@@ -552,7 +552,7 @@ impl Connection {
     /// stage's name is new each time: a leftover from an interrupted run is not reused,
     /// and not removed.
     ///
-    /// What `attrs` leave out is `attrs.unset`'s: a fresh file's (`0666` less the umask of
+    /// What `attrs` leave out is `attrs.unset`'s: a fresh file's (`0644` less the umask of
     /// whoever writes it, and the writer's owner and group), or what the path has
     /// (`Unset::Keep`: an existing file's owner, group, and mode less any set-id or
     /// sticky bit; a new file's directory's owner and group). Locally, a kept owner or
@@ -693,7 +693,7 @@ impl Connection {
     /// group of the nearest one that was already there — anywhere below a directory with
     /// its sticky bit set or that every account may write (`/tmp`), the creator's own; an
     /// existing directory is success and is never changed. The mode of each is the
-    /// creator's default (`0777` less its umask).
+    /// creator's (`0755` less its umask).
     ///
     /// Per-op privilege, as for a write: `Local` makes them natively (the private
     /// `local_put` module) when the operator may give that owner and group, and
