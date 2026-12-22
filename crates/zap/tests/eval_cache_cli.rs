@@ -13,13 +13,10 @@
     reason = "test helpers outside `#[test]` fns panic on a failed setup or check"
 )]
 
-mod common;
-mod scratch;
-
 use std::path::Path;
 use std::process::{Command, Output};
 
-use common::gro_available;
+use crate::common::gro_available;
 
 /// Run `zap plan <config>` with `home` as its `HOME`, its working directory and the
 /// parent of its `ZAP_HOME` — nothing of the developer's own — the L0 log on, and the
@@ -47,12 +44,12 @@ fn no_cache_busts_the_l0_skip_hit() {
         eprintln!("skipping no_cache_busts_the_l0_skip_hit: ZAP_GRO not set");
         return;
     }
-    let proj = scratch::tempdir().unwrap();
-    let home = scratch::tempdir().unwrap();
+    let proj = crate::scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let config = proj.path().join("zap.ts");
     // A converged local directory (the temp project dir exists) — plan succeeds and the
     // run exercises the full eval → detect → diff path the cache fronts.
-    scratch::write_config(
+    crate::scratch::write_config(
         &config,
         format!(
             r"
@@ -107,10 +104,10 @@ fn a_lockfile_or_deno_json_edit_keeps_the_hit() {
         eprintln!("skipping a_lockfile_or_deno_json_edit_keeps_the_hit: ZAP_GRO not set");
         return;
     }
-    let proj = scratch::tempdir().unwrap();
-    let home = scratch::tempdir().unwrap();
+    let proj = crate::scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let config = proj.path().join("zap.ts");
-    scratch::write_config(
+    crate::scratch::write_config(
         &config,
         "export default (zap) => { zap.target({local: true}); };",
     )
@@ -172,10 +169,10 @@ fn a_lockfile_or_deno_json_edit_keeps_the_hit() {
 #[test]
 fn an_unknown_flag_is_a_usage_error() {
     // No gro needed — argument parsing fails before anything spawns.
-    let proj = scratch::tempdir().unwrap();
-    let home = scratch::tempdir().unwrap();
+    let proj = crate::scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let config = proj.path().join("zap.ts");
-    scratch::write_config(
+    crate::scratch::write_config(
         &config,
         "export default (zap) => { zap.target({local: true}); };",
     )

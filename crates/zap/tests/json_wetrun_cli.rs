@@ -5,12 +5,9 @@
 //! Hermetic: a local target managing one directory in a temp dir, `ZAP_HOME` / `HOME`
 //! in a temp dir. Requires `ZAP_GRO` (config eval); skips cleanly without it.
 
-mod common;
-mod scratch;
-
 use std::process::Command;
 
-use common::gro_available;
+use crate::common::gro_available;
 
 #[test]
 fn a_refused_json_wetrun_reports_on_stderr_and_leaves_stdout_empty() {
@@ -18,10 +15,10 @@ fn a_refused_json_wetrun_reports_on_stderr_and_leaves_stdout_empty() {
         eprintln!("skipping the refused --json wetrun test: ZAP_GRO not set");
         return;
     }
-    let proj = scratch::tempdir().unwrap();
-    let home = scratch::tempdir().unwrap();
+    let proj = crate::scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let managed = proj.path().join("managed");
-    scratch::write_config(
+    crate::scratch::write_config(
         proj.path().join("zap.ts"),
         format!(
             "export default (zap) => {{\n    zap.target({{local: true}});\n    \

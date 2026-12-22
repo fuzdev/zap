@@ -13,15 +13,12 @@
 //! Requires `ZAP_GRO` (config eval); checks nothing without it, where
 //! `required_programs.rs` fails.
 
-mod common;
-mod scratch;
-
 use std::collections::HashMap;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
-use common::{gro_available, pinned};
+use crate::common::{gro_available, pinned};
 use zap_core::config::eval_config;
 use zap_core::resolve::{UnsafeValue, resolve_command, set_env_overlay};
 use zap_types::schema::ResourceKind;
@@ -56,7 +53,7 @@ async fn a_recipe_command_takes_a_referenced_value_as_one_word() {
     // project and the packages the project links.
     let repo =
         std::fs::canonicalize(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")).unwrap();
-    let dir = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
     std::fs::write(
         dir.path().join("package.json"),
         r#"{"name":"site","type":"module"}"#,
@@ -65,7 +62,7 @@ async fn a_recipe_command_takes_a_referenced_value_as_one_word() {
     std::fs::create_dir_all(dir.path().join("node_modules/@fuzdev")).unwrap();
     std::os::unix::fs::symlink(repo, dir.path().join("node_modules/@fuzdev/zap")).unwrap();
     let config = dir.path().join("zap.ts");
-    scratch::write_config(
+    crate::scratch::write_config(
         &config,
         r"
 import {env_ref} from '@fuzdev/zap/env_ref.ts';

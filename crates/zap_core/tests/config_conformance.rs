@@ -22,13 +22,10 @@
     reason = "test helpers outside `#[test]` fns panic on a failed setup or check"
 )]
 
-mod common;
-mod scratch;
-
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use common::{gro_available, pinned};
+use crate::common::{gro_available, pinned};
 use zap_core::config::eval_config;
 use zap_types::schema::ResourceType;
 

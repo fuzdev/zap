@@ -12,13 +12,10 @@
     reason = "test helpers outside `#[test]` fns panic on a failed setup or check"
 )]
 
-mod common;
-mod scratch;
-
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 
-use common::{gro, gro_available, local_machine};
+use crate::common::{gro, gro_available, local_machine};
 use zap_core::commands::lock::{LockCheckReport, run_lock_check_in};
 use zap_core::commands::render_lock_check;
 use zap_core::connection::Connection;
@@ -95,8 +92,8 @@ async fn resolve_lock_cold_start_mints_the_pin() {
     let pin = blake3_hex(&body);
     let url = serve_once(body);
 
-    let home = scratch::tempdir().unwrap();
-    let cfg_dir = scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
+    let cfg_dir = crate::scratch::tempdir().unwrap();
     let config_path = cfg_dir.path().join("zap.ts"); // need not exist — no lock yet
     let config = tracked_config(&url, "/opt/zig");
 
@@ -116,7 +113,7 @@ async fn resolve_lock_cold_start_mints_the_pin() {
 async fn resolve_lock_validates_an_existing_entry_without_refetch() {
     // A pre-existing, correct entry: resolve_lock must validate (no stale error) and
     // not re-resolve — proven by pointing at a dead url that would fail if dialed.
-    let cfg_dir = scratch::tempdir().unwrap();
+    let cfg_dir = crate::scratch::tempdir().unwrap();
     let config_path = cfg_dir.path().join("zap.ts");
     let config = tracked_config("http://127.0.0.1:1/zig", "/opt/zig");
     let resource = &config.resources[0];
@@ -131,7 +128,7 @@ async fn resolve_lock_validates_an_existing_entry_without_refetch() {
         .entry_config_hash(resource, &probe, env(&[]))
         .unwrap();
     let mut lock = ZapLock {
-        toolchain: common::toolchain(),
+        toolchain: crate::common::toolchain(),
         ..ZapLock::default()
     };
     lock.entries.insert(
@@ -143,7 +140,7 @@ async fn resolve_lock_validates_an_existing_entry_without_refetch() {
     );
     write_zap_lock(&lock_path_for(&config_path), &lock).unwrap();
 
-    let home = scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let resolved = resolve_lock(&config, &config_path, home.path(), ColdStart::Mint)
         .await
         .unwrap();
@@ -158,12 +155,12 @@ async fn resolve_lock_validates_an_existing_entry_without_refetch() {
 async fn resolve_lock_rejects_a_stale_entry() {
     // An entry whose config_hash doesn't match the current config → LockStale (never
     // auto-reconciled). No fetch happens (the entry exists).
-    let cfg_dir = scratch::tempdir().unwrap();
+    let cfg_dir = crate::scratch::tempdir().unwrap();
     let config_path = cfg_dir.path().join("zap.ts");
     let config = tracked_config("http://127.0.0.1:1/zig", "/opt/zig");
 
     let mut lock = ZapLock {
-        toolchain: common::toolchain(),
+        toolchain: crate::common::toolchain(),
         ..ZapLock::default()
     };
     lock.entries.insert(
@@ -175,7 +172,7 @@ async fn resolve_lock_rejects_a_stale_entry() {
     );
     write_zap_lock(&lock_path_for(&config_path), &lock).unwrap();
 
-    let home = scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let err = resolve_lock(&config, &config_path, home.path(), ColdStart::Mint)
         .await
         .unwrap_err();
@@ -194,8 +191,8 @@ async fn resolve_lock_cold_start_mints_a_build_pin() {
     let pin = blake3_hex(&body);
     let url = serve_once(body);
 
-    let home = scratch::tempdir().unwrap();
-    let cfg_dir = scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
+    let cfg_dir = crate::scratch::tempdir().unwrap();
     let config_path = cfg_dir.path().join("zap.ts");
     let config = tracked_build_config(&url);
 
@@ -224,8 +221,8 @@ async fn execute_plan_materializes_a_tracked_file_from_the_folded_pin() {
     let pin = blake3_hex(&body);
     let url = serve_once(body.clone());
 
-    let home = scratch::tempdir().unwrap();
-    let dest_dir = scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
+    let dest_dir = crate::scratch::tempdir().unwrap();
     let dest = dest_dir.path().join("zig");
 
     let resources = vec![res(serde_json::json!({
@@ -238,7 +235,7 @@ async fn execute_plan_materializes_a_tracked_file_from_the_folded_pin() {
     // lock, then `diff` folds, then `execute_plan` runs the folded fact lock-free). The pin
     // the file is materialized + verified against rides in the fact, not a side channel.
     let mut lock = ZapLock {
-        toolchain: common::toolchain(),
+        toolchain: crate::common::toolchain(),
         ..ZapLock::default()
     };
     lock.entries.insert(
@@ -299,8 +296,8 @@ async fn resolve_lock_cold_start_mints_an_apt_key_pin() {
     let body = b"-----BEGIN PGP PUBLIC KEY BLOCK-----\npgdg\n".to_vec();
     let pin = blake3_hex(&body);
     let url = serve_once(body);
-    let home = scratch::tempdir().unwrap();
-    let cfg_dir = scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
+    let cfg_dir = crate::scratch::tempdir().unwrap();
     let config_path = cfg_dir.path().join("zap.ts");
     let config = |resource: Resource| ZapConfig {
         resources: vec![resource],
@@ -338,8 +335,8 @@ async fn resolve_lock_cold_start_mints_an_apt_key_pin() {
 async fn resolve_lock_refuses_an_apt_key_over_the_cap() {
     let max = usize::try_from(zap_types::observe::apt_repo::KEY_READ_MAX).unwrap();
     let url = serve_once(vec![b'k'; max + 1]);
-    let home = scratch::tempdir().unwrap();
-    let cfg_dir = scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
+    let cfg_dir = crate::scratch::tempdir().unwrap();
     let config = ZapConfig {
         resources: vec![apt_repo_resource(&url, None)],
         ..tracked_config(&url, "/opt/unused")
@@ -785,7 +782,7 @@ fn the_verifier_masks_by_the_configs_own_lists() {
         EntryStatus::Current
     );
     let mut lock = ZapLock {
-        toolchain: common::toolchain(),
+        toolchain: crate::common::toolchain(),
         ..ZapLock::default()
     };
     lock.entries.insert(resource.id.clone(), entry);
@@ -942,8 +939,8 @@ async fn an_unset_secret_holds_an_entry_with_a_plain_value() {
     // The mint refuses it too, before any fetch, naming the variable; a preview counts
     // it unmintable.
     let served = config("http://127.0.0.1:1/plain");
-    let home = scratch::tempdir().unwrap();
-    let cfg_dir = scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
+    let cfg_dir = crate::scratch::tempdir().unwrap();
     let config_path = cfg_dir.path().join("zap.ts");
     let only_plain = ZapConfig {
         resources: vec![served.resources[0].clone()],
@@ -1000,8 +997,8 @@ async fn the_mint_path_masks_by_the_configs_own_lists() {
     // minted address must not hold its value, so the entry verifies under any other.
     for build in [false, true] {
         let url = format!("{}?p={}", serve_once(b"bytes".to_vec()), marker("PATH"));
-        let home = scratch::tempdir().unwrap();
-        let cfg_dir = scratch::tempdir().unwrap();
+        let home = crate::scratch::tempdir().unwrap();
+        let cfg_dir = crate::scratch::tempdir().unwrap();
         let config_path = cfg_dir.path().join("zap.ts");
         let mut config = if build {
             tracked_build_config(&url)
@@ -1026,8 +1023,8 @@ async fn the_mint_path_addresses_a_non_secret_value_from_the_operator_env() {
     // `PATH` again, unmasked this time: the mint folds the value the fetch resolved, so
     // the entry is current under the process env and stale under any other.
     let url = format!("{}?p={}", serve_once(b"bytes".to_vec()), marker("PATH"));
-    let home = scratch::tempdir().unwrap();
-    let cfg_dir = scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
+    let cfg_dir = crate::scratch::tempdir().unwrap();
     let config = tracked_config(&url, "/opt/zig");
     let resolved = resolve_lock(
         &config,
@@ -1125,7 +1122,7 @@ fn an_unset_secret_reads_unverifiable_only_where_the_address_changed() {
     );
     let minted = env(&[base, download, ("SECRET_TOKEN", "hunter2-long")]);
     let mut lock = ZapLock {
-        toolchain: common::toolchain(),
+        toolchain: crate::common::toolchain(),
         ..ZapLock::default()
     };
     for resource in &config.resources {
@@ -1233,13 +1230,13 @@ fn classify_build_entry_unverifiable_when_a_url_var_is_unset() {
 /// reaching it for real needs git + SSH, which this hermetic suite never does.
 #[tokio::test]
 async fn a_stale_pin_is_withheld_so_its_resource_holds() {
-    let cfg_dir = scratch::tempdir().unwrap();
+    let cfg_dir = crate::scratch::tempdir().unwrap();
     let config_path = cfg_dir.path().join("zap.ts");
     // A literal url (verifiable anywhere) that is never dialed — nothing here fetches.
     let config = tracked_config("http://127.0.0.1:1/zig", "/opt/zig");
 
     let mut lock = ZapLock {
-        toolchain: common::toolchain(),
+        toolchain: crate::common::toolchain(),
         ..ZapLock::default()
     };
     lock.entries.insert(
@@ -1304,12 +1301,12 @@ async fn a_stale_pin_is_withheld_so_its_resource_holds() {
 /// a blanket distrust of the ledger.
 #[test]
 fn a_current_pin_survives_inspection() {
-    let cfg_dir = scratch::tempdir().unwrap();
+    let cfg_dir = crate::scratch::tempdir().unwrap();
     let config_path = cfg_dir.path().join("zap.ts");
     let config = tracked_config("http://127.0.0.1:1/zig", "/opt/zig");
     let entry = minted_entry(&config.resources[0], "deadbeef");
     let mut lock = ZapLock {
-        toolchain: common::toolchain(),
+        toolchain: crate::common::toolchain(),
         ..ZapLock::default()
     };
     lock.entries.insert(ResourceId("zig".to_owned()), entry);
@@ -1326,7 +1323,7 @@ fn a_current_pin_survives_inspection() {
 /// rather than silently comparing against nothing.
 #[test]
 fn a_cold_start_classifies_every_eligible_resource_missing() {
-    let cfg_dir = scratch::tempdir().unwrap();
+    let cfg_dir = crate::scratch::tempdir().unwrap();
     let config_path = cfg_dir.path().join("zap.ts"); // no adjacent zap.lock
     let config = tracked_config("http://127.0.0.1:1/zig", "/opt/zig");
 
@@ -1341,14 +1338,14 @@ fn a_cold_start_classifies_every_eligible_resource_missing() {
 /// unset here, so nothing compares against it, and the standing alone is an error.
 #[test]
 fn an_unverifiable_pin_is_withheld() {
-    let cfg_dir = scratch::tempdir().unwrap();
+    let cfg_dir = crate::scratch::tempdir().unwrap();
     let config_path = cfg_dir.path().join("zap.ts");
     let url = format!("{}/zig", marker("ZAP_T_FORGE_BASE"));
     let config = tracked_config(&url, "/opt/zig");
     let set = env(&[("ZAP_T_FORGE_BASE", "https://forge.example")]);
     let entry = entry_with_pin(&config.resources[0], &no_names(), &set, "deadbeef");
     let mut lock = ZapLock {
-        toolchain: common::toolchain(),
+        toolchain: crate::common::toolchain(),
         ..ZapLock::default()
     };
     lock.entries.insert(ResourceId("zig".to_owned()), entry);
@@ -1434,8 +1431,8 @@ fn each_unanswered_standing_is_an_error_and_an_orphan_is_not() {
 #[tokio::test]
 async fn a_build_whose_signature_does_not_verify_mints_no_pin() {
     let url = serve_once(b"ghostty-source-archive".to_vec());
-    let home = scratch::tempdir().unwrap();
-    let cfg_dir = scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
+    let cfg_dir = crate::scratch::tempdir().unwrap();
     let config_path = cfg_dir.path().join("zap.ts");
     let mut config = serde_json::to_value(tracked_build_config(&url)).unwrap();
     // The signature is served by a second one-shot server, as bytes that are none.
@@ -1460,7 +1457,7 @@ async fn a_build_whose_signature_does_not_verify_mints_no_pin() {
 /// version, with nothing that ever rewrites them.
 #[test]
 fn a_write_stamps_the_current_lock_version() {
-    let dir = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
     let path = dir.path().join("zap.lock");
     let stale_version = ZapLock {
         version: 0,
@@ -1528,10 +1525,10 @@ async fn run_lock_check_reports_a_missing_entry() {
         eprintln!("skipping run_lock_check_reports_a_missing_entry: ZAP_GRO not set");
         return;
     }
-    let dir = scratch::tempdir().unwrap();
-    let home = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let config_path = dir.path().join("zap.ts");
-    scratch::write_config(
+    crate::scratch::write_config(
         &config_path,
         r"export default (zap) => ({
             target: zap.target({local: true}),
@@ -1569,10 +1566,10 @@ async fn run_update_refreshes_a_stale_entry_with_an_unchanged_pin() {
     }
     let body = b"zig-bytes".to_vec();
     let url = serve_once(body.clone());
-    let dir = scratch::tempdir().unwrap();
-    let home = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let config_path = dir.path().join("zap.ts");
-    scratch::write_config(
+    crate::scratch::write_config(
         &config_path,
         format!(
             r"export default (zap) => ({{
@@ -1593,7 +1590,7 @@ async fn run_update_refreshes_a_stale_entry_with_an_unchanged_pin() {
     // The pin is right (the served bytes) but the entry's config_hash predates the
     // config — the shape an edit to the resource leaves behind.
     let mut lock = ZapLock {
-        toolchain: common::toolchain(),
+        toolchain: crate::common::toolchain(),
         ..ZapLock::default()
     };
     lock.entries.insert(
@@ -1656,10 +1653,10 @@ async fn run_update_advances_an_apt_key_pin() {
     }
     let rotated = b"rotated pgdg key\n".to_vec();
     let url = serve_once(rotated.clone());
-    let dir = scratch::tempdir().unwrap();
-    let home = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let config_path = dir.path().join("zap.ts");
-    scratch::write_config(
+    crate::scratch::write_config(
         &config_path,
         format!(
             r"export default (zap) => ({{
@@ -1678,7 +1675,7 @@ async fn run_update_advances_an_apt_key_pin() {
     .unwrap();
     let resource = apt_repo_resource(&url, None);
     let mut lock = ZapLock {
-        toolchain: common::toolchain(),
+        toolchain: crate::common::toolchain(),
         ..ZapLock::default()
     };
     lock.entries.insert(
@@ -1719,10 +1716,10 @@ async fn run_lock_check_reports_a_stale_entry() {
         eprintln!("skipping run_lock_check_reports_a_stale_entry: ZAP_GRO not set");
         return;
     }
-    let dir = scratch::tempdir().unwrap();
-    let home = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let config_path = dir.path().join("zap.ts");
-    scratch::write_config(
+    crate::scratch::write_config(
         &config_path,
         r"export default (zap) => ({
             target: zap.target({local: true}),
@@ -1742,7 +1739,7 @@ async fn run_lock_check_reports_a_stale_entry() {
     // verifiable) config → stale, not missing: config_hash drift is caught by
     // `--check`, not only at apply time.
     let mut lock = ZapLock {
-        toolchain: common::toolchain(),
+        toolchain: crate::common::toolchain(),
         ..ZapLock::default()
     };
     lock.entries.insert(
@@ -1774,10 +1771,10 @@ async fn the_lock_commands_mask_by_the_configs_own_lists() {
     }
     for command in ["lock", "update"] {
         let served = serve_once(b"zig-bytes".to_vec());
-        let dir = scratch::tempdir().unwrap();
-        let home = scratch::tempdir().unwrap();
+        let dir = crate::scratch::tempdir().unwrap();
+        let home = crate::scratch::tempdir().unwrap();
         let config_path = dir.path().join("zap.ts");
-        scratch::write_config(
+        crate::scratch::write_config(
             &config_path,
             format!(
                 r"export default (zap) => {{
@@ -1930,7 +1927,7 @@ fn the_lock_reports_render_what_is_addressed_by_name_only() {
     );
     let entry = entry_for(&config.resources[0], &LockAddressing::of(&config), env(&[]));
     let mut lock = ZapLock {
-        toolchain: common::toolchain(),
+        toolchain: crate::common::toolchain(),
         ..ZapLock::default()
     };
     lock.entries.insert(ResourceId("zig".to_owned()), entry);
@@ -1997,7 +1994,7 @@ fn the_lock_reports_render_what_is_addressed_by_name_only() {
 /// A config file with one tracked remote file at `url`.
 fn write_tracked_config(dir: &std::path::Path, url: &str) -> std::path::PathBuf {
     let config_path = dir.join("zap.ts");
-    scratch::write_config(
+    crate::scratch::write_config(
         &config_path,
         format!(
             r"export default (zap) => {{
@@ -2038,8 +2035,8 @@ async fn a_cold_start_refuses_to_mint_from_a_url_with_an_unset_reference() {
     for name in ["ZAP_TEST_UNSET_SECRET_TOKEN", "ZAP_TEST_UNSET_BASE"] {
         for build in [false, true] {
             let url = format!("{}?v={}", serve_once(b"bytes".to_vec()), marker(name));
-            let home = scratch::tempdir().unwrap();
-            let cfg_dir = scratch::tempdir().unwrap();
+            let home = crate::scratch::tempdir().unwrap();
+            let cfg_dir = crate::scratch::tempdir().unwrap();
             let config_path = cfg_dir.path().join("zap.ts");
             let config = if build {
                 tracked_build_config(&url)
@@ -2072,8 +2069,8 @@ async fn the_lock_commands_refuse_to_mint_from_a_url_with_an_unset_reference() {
         serve_once(b"bytes".to_vec()),
         marker("ZAP_TEST_UNSET_SECRET_TOKEN")
     );
-    let dir = scratch::tempdir().unwrap();
-    let home = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let config_path = write_tracked_config(dir.path(), &url);
     let written = std::fs::read(lock_path_for(&config_path)).ok();
 
@@ -2163,8 +2160,8 @@ async fn a_failed_cold_start_fetch_names_the_declared_url() {
     for base in [serve_forbidden(), "http://127.0.0.1:1".to_owned()] {
         for build in [false, true] {
             let url = format!("{base}/zig?token={}", marker("PATH"));
-            let home = scratch::tempdir().unwrap();
-            let cfg_dir = scratch::tempdir().unwrap();
+            let home = crate::scratch::tempdir().unwrap();
+            let cfg_dir = crate::scratch::tempdir().unwrap();
             let config = if build {
                 tracked_build_config(&url)
             } else {
@@ -2197,8 +2194,8 @@ async fn the_lock_commands_failed_fetch_names_the_declared_url() {
         return;
     }
     for base in [serve_forbidden(), "http://127.0.0.1:1".to_owned()] {
-        let dir = scratch::tempdir().unwrap();
-        let home = scratch::tempdir().unwrap();
+        let dir = crate::scratch::tempdir().unwrap();
+        let home = crate::scratch::tempdir().unwrap();
         let config_path =
             write_tracked_config(dir.path(), &format!("{base}/zig?token={}", marker("PATH")));
 
@@ -2244,8 +2241,8 @@ async fn a_dry_apply_holds_a_resource_whose_pin_it_cannot_mint() {
         serve_once(b"bytes".to_vec()),
         marker("ZAP_TEST_UNSET_SECRET_TOKEN")
     );
-    let dir = scratch::tempdir().unwrap();
-    let home = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let config_path = write_tracked_config(dir.path(), &url);
     let written = std::fs::read(lock_path_for(&config_path)).ok();
 
@@ -2335,8 +2332,8 @@ async fn a_previewing_cold_start_leaves_an_unmintable_pin_out() {
         ],
     }))
     .unwrap();
-    let home = scratch::tempdir().unwrap();
-    let cfg_dir = scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
+    let cfg_dir = crate::scratch::tempdir().unwrap();
     let config_path = cfg_dir.path().join("zap.ts");
 
     let preview = resolve_lock(&config, &config_path, home.path(), ColdStart::Preview)
@@ -2372,7 +2369,7 @@ async fn a_previewing_cold_start_leaves_an_unmintable_pin_out() {
 /// `ZAP_TEST_UNSET_ZIG_TOKEN` and `ZAP_TEST_UNSET_ZAG_TOKEN`.
 fn write_two_unmintable_config(dir: &std::path::Path) -> std::path::PathBuf {
     let config_path = dir.join("zap.ts");
-    scratch::write_config(
+    crate::scratch::write_config(
         &config_path,
         r"export default (zap) => {
             zap.target({local: true});
@@ -2408,8 +2405,8 @@ async fn a_dry_apply_names_each_unmintable_resources_own_reference() {
         );
         return;
     }
-    let dir = scratch::tempdir().unwrap();
-    let home = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let config_path = write_two_unmintable_config(dir.path());
     let dry = run_apply_in(
         Some(home.path()),
@@ -2442,8 +2439,8 @@ async fn update_notes_only_its_targets_name_only_references() {
         eprintln!("skipping update_notes_only_its_targets_name_only_references: ZAP_GRO not set");
         return;
     }
-    let dir = scratch::tempdir().unwrap();
-    let home = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let config_path = write_two_unmintable_config(dir.path());
     let report = zap_core::commands::update::run_update_in(
         Some(home.path()),

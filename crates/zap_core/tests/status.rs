@@ -12,12 +12,9 @@
     reason = "test helpers outside `#[test]` fns panic on a failed setup or check"
 )]
 
-mod common;
-mod scratch;
-
 use std::path::Path;
 
-use common::{gro, gro_available};
+use crate::common::{gro, gro_available};
 use zap_core::commands::status::{
     Standing, StatusReport, build_status_report, render_status, run_status_in,
 };
@@ -310,7 +307,7 @@ fn a_lock_pin_advanced_since_the_run_reads_changed_since() {
             },
         )]
         .into(),
-        toolchain: common::toolchain(),
+        toolchain: crate::common::toolchain(),
         ..ZapLock::default()
     };
     let config = config(vec![file.clone()]);
@@ -709,7 +706,7 @@ fn write_config(proj: &Path) -> std::path::PathBuf {
     let config_path = proj.join("zap.ts");
     let present = proj.join("present");
     std::fs::create_dir(&present).unwrap();
-    scratch::write_config(
+    crate::scratch::write_config(
         &config_path,
         format!(
             r"
@@ -735,9 +732,9 @@ async fn status_reads_the_last_run_detect_wrote() {
         eprintln!("skipping status_reads_the_last_run_detect_wrote: ZAP_GRO not set");
         return;
     }
-    let proj = scratch::tempdir().unwrap();
+    let proj = crate::scratch::tempdir().unwrap();
     let config_path = write_config(proj.path());
-    let home = scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
 
     // Nothing run yet.
     let before = run_status_in(Some(home.path()), gro(), &config_path)
@@ -776,9 +773,9 @@ async fn a_report_of_another_version_reads_as_no_last_run() {
         eprintln!("skipping a_report_of_another_version_reads_as_no_last_run: ZAP_GRO not set");
         return;
     }
-    let proj = scratch::tempdir().unwrap();
+    let proj = crate::scratch::tempdir().unwrap();
     let config_path = write_config(proj.path());
-    let home = scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
 
     // A converged-for-everything report, one version on.
     let path = last_run_path_for(home.path(), &config_path, "local");

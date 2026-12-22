@@ -16,12 +16,9 @@
     reason = "test helpers outside `#[test]` fns panic on a failed setup or check"
 )]
 
-mod common;
-mod scratch;
-
 use std::collections::BTreeMap;
 
-use common::{gro, gro_available, local_machine};
+use crate::common::{gro, gro_available, local_machine};
 use zap_core::connection::{CommandOutput, Connection, MockConnection};
 use zap_core::event::EventHandler;
 use zap_core::resource::{Markers, detect_all, execute_plan};
@@ -84,7 +81,7 @@ fn fail_output() -> CommandOutput {
 /// and a second detection finds nothing to do. Against a real local target.
 #[tokio::test]
 async fn a_script_whose_cwd_another_resource_creates_converges_in_one_apply() {
-    let proj = scratch::tempdir().unwrap();
+    let proj = crate::scratch::tempdir().unwrap();
     let work = proj.path().canonicalize().unwrap().join("work");
     let work_path = work.to_string_lossy().into_owned();
     let resources = vec![
@@ -98,7 +95,7 @@ async fn a_script_whose_cwd_another_resource_creates_converges_in_one_apply() {
     ];
     let conn = Connection::Local;
     let target = local_target();
-    let home = scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let plan_now = || async {
         let detected = detect_all(
             &conn,
@@ -154,7 +151,7 @@ async fn a_script_whose_cwd_another_resource_creates_converges_in_one_apply() {
 /// and script (command-step) together.
 #[tokio::test]
 async fn wetrun_then_redetect_is_idempotent() {
-    let proj = scratch::tempdir().unwrap();
+    let proj = crate::scratch::tempdir().unwrap();
     let base = proj.path();
     let sub = base.join("sub");
     let file = sub.join("hello.txt");
@@ -179,7 +176,7 @@ async fn wetrun_then_redetect_is_idempotent() {
 
     let conn = Connection::Local;
     let target = local_target();
-    let home = scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
 
     // First detect: nothing exists yet → the plan has every resource as a create.
     let detected = detect_all(
@@ -503,10 +500,10 @@ async fn a_wetruns_time_covers_its_changes_and_the_re_detect() {
         eprintln!("skipping a_wetruns_time_covers_its_changes_and_the_re_detect: ZAP_GRO not set");
         return;
     }
-    let proj = scratch::tempdir().unwrap();
+    let proj = crate::scratch::tempdir().unwrap();
     let config_path = proj.path().join("zap.ts");
     let marker = proj.path().join("marker");
-    scratch::write_config(
+    crate::scratch::write_config(
         &config_path,
         format!(
             r"
@@ -519,7 +516,7 @@ export default (zap) => {{
         ),
     )
     .unwrap();
-    let home = scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let options = |wetrun| ApplyOptions {
         wetrun,
         ..ApplyOptions::default()
@@ -559,10 +556,10 @@ async fn run_apply_in_local_end_to_end() {
         return;
     }
 
-    let proj = scratch::tempdir().unwrap();
+    let proj = crate::scratch::tempdir().unwrap();
     let config_path = proj.path().join("zap.ts");
     let managed = proj.path().join("managed");
-    scratch::write_config(
+    crate::scratch::write_config(
         &config_path,
         format!(
             r"
@@ -576,7 +573,7 @@ export default (zap) => {{
     )
     .unwrap();
 
-    let home = scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
 
     // Dry-run: the directory is absent → one pending create, exit code 2 (drift).
     let dry = run_apply_in(
@@ -651,10 +648,10 @@ async fn apply_wetrun_executes_only_a_reviewed_plan() {
         return;
     }
 
-    let proj = scratch::tempdir().unwrap();
+    let proj = crate::scratch::tempdir().unwrap();
     let config_path = proj.path().join("zap.ts");
     let managed = proj.path().join("managed");
-    scratch::write_config(
+    crate::scratch::write_config(
         &config_path,
         format!(
             r"
@@ -667,7 +664,7 @@ export default (zap) => {{
         ),
     )
     .unwrap();
-    let home = scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let wetrun = || ApplyOptions {
         wetrun: true,
         ..ApplyOptions::default()
@@ -794,10 +791,10 @@ async fn apply_dry_run_reports_an_unverifiable_diff() {
         return;
     }
 
-    let proj = scratch::tempdir().unwrap();
+    let proj = crate::scratch::tempdir().unwrap();
     let config_path = proj.path().join("zap.ts");
     let managed = proj.path().join("app.env");
-    scratch::write_config(
+    crate::scratch::write_config(
         &config_path,
         format!(
             r"
@@ -818,7 +815,7 @@ export default (zap) => {{
         ),
     )
     .unwrap();
-    let home = scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
 
     let report = run_apply_in(
         Some(home.path()),
@@ -863,10 +860,10 @@ async fn text_that_spells_a_reference_in_inline_content_is_written_as_it_is() {
         return;
     }
 
-    let proj = scratch::tempdir().unwrap();
+    let proj = crate::scratch::tempdir().unwrap();
     let config_path = proj.path().join("zap.ts");
     let managed = proj.path().join("app.env");
-    scratch::write_config(
+    crate::scratch::write_config(
         &config_path,
         format!(
             r"
@@ -884,7 +881,7 @@ export default (zap) => {{
         ),
     )
     .unwrap();
-    let home = scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
 
     let dry = run_apply_in(
         Some(home.path()),
@@ -936,13 +933,13 @@ async fn apply_reports_an_undetermined_resource_on_both_run_modes() {
         return;
     }
 
-    let proj = scratch::tempdir().unwrap();
+    let proj = crate::scratch::tempdir().unwrap();
     let config_path = proj.path().join("zap.ts");
     // A `service` on a target whose declared `service_manager` has no backend
     // (`launchd`): the detector can't probe it, so it reports `Undetermined` without
     // running a single command (which is what keeps this hermetic — no service manager
     // is touched). An *undeclared* manager is a structural-gate error, not a hold.
-    scratch::write_config(
+    crate::scratch::write_config(
         &config_path,
         r"
 export default (zap) => {
@@ -952,7 +949,7 @@ export default (zap) => {
 ",
     )
     .unwrap();
-    let home = scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
 
     let dry = run_apply_in(
         Some(home.path()),
@@ -1016,11 +1013,11 @@ async fn apply_wetrun_reports_residual_when_a_completed_change_does_not_converge
         return;
     }
 
-    let proj = scratch::tempdir().unwrap();
+    let proj = crate::scratch::tempdir().unwrap();
     let config_path = proj.path().join("zap.ts");
     // `run` always succeeds; `check` never passes — execution completes cleanly, but
     // the post-apply re-detection still reads the script absent.
-    scratch::write_config(
+    crate::scratch::write_config(
         &config_path,
         r"
 export default (zap) => {
@@ -1030,7 +1027,7 @@ export default (zap) => {
 ",
     )
     .unwrap();
-    let home = scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
 
     // The preview the wetrun binds to.
     run_apply_in(
@@ -1105,8 +1102,8 @@ async fn remote_none_vendored_fetches_verifies_and_writes_the_target() {
     });
     let url = format!("http://{addr}/ghostty");
 
-    let home = scratch::tempdir().unwrap(); // content-cache root
-    let dest_dir = scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap(); // content-cache root
+    let dest_dir = crate::scratch::tempdir().unwrap();
     let dest = dest_dir.path().join("ghostty");
 
     let resources = vec![res(serde_json::json!({
@@ -1388,7 +1385,7 @@ async fn a_failed_typed_step_is_named_without_its_script() {
 async fn a_lowered_step_runs_its_command_and_fails_under_its_own_name() {
     // An `apt_repo`'s key is installed ahead of its steps, from the content cache here,
     // so its list put is reached with the key in place.
-    let home = scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let key_url = "https://example.com/key.asc";
     let key = b"pgdg key\n";
     let key_pin = zap_types::scalar::ContentHash::of_bytes(key);
@@ -1649,7 +1646,7 @@ async fn apply_for(resources: &[Resource]) {
 /// plan — nothing A read earlier stands in for reading it again.
 #[tokio::test]
 async fn another_configs_write_drifts() {
-    let proj = scratch::tempdir().unwrap();
+    let proj = crate::scratch::tempdir().unwrap();
     let path = proj.path().join("chrony.conf");
 
     apply_for(&[inline_file("chrony", &path, "v1\n")]).await;
@@ -1667,7 +1664,7 @@ async fn another_configs_write_drifts() {
 /// resource's bytes, though its hash (which omits the id) matches the original's.
 #[tokio::test]
 async fn reverting_a_renamed_resource_rewrites_it() {
-    let proj = scratch::tempdir().unwrap();
+    let proj = crate::scratch::tempdir().unwrap();
     let path = proj.path().join("x.conf");
 
     apply_for(&[inline_file("x", &path, "v1\n")]).await;
@@ -1683,7 +1680,7 @@ async fn reverting_a_renamed_resource_rewrites_it() {
 async fn an_in_place_out_of_band_edit_drifts() {
     use std::io::{Seek, Write};
 
-    let proj = scratch::tempdir().unwrap();
+    let proj = crate::scratch::tempdir().unwrap();
     let path = proj.path().join("sshd.conf");
     let resources = [inline_file("sshd", &path, "PasswordAuthentication no\n")];
 
@@ -1708,7 +1705,7 @@ async fn an_in_place_out_of_band_edit_drifts() {
 async fn a_link_at_a_managed_file_drifts_and_is_replaced_not_followed() {
     use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 
-    let proj = scratch::tempdir().unwrap();
+    let proj = crate::scratch::tempdir().unwrap();
     let path = proj.path().join("app.env");
     let victim = proj.path().join("victim");
     std::fs::write(&victim, "TOKEN=1\n").unwrap();
@@ -1750,7 +1747,7 @@ async fn a_link_at_a_managed_file_drifts_and_is_replaced_not_followed() {
 async fn a_drifted_mode_converges_through_the_write() {
     use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 
-    let proj = scratch::tempdir().unwrap();
+    let proj = crate::scratch::tempdir().unwrap();
     let path = proj.path().join("app.conf");
     let resources = [res(serde_json::json!({
         "id": "conf", "type": "file", "path": path.to_string_lossy(), "mode": "640",
@@ -1775,7 +1772,7 @@ async fn a_drifted_mode_converges_through_the_write() {
 async fn a_link_at_a_managed_directory_drifts_and_the_directory_converges() {
     use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 
-    let proj = scratch::tempdir().unwrap();
+    let proj = crate::scratch::tempdir().unwrap();
     let victim = proj.path().join("victim");
     std::fs::create_dir(&victim).unwrap();
     std::fs::set_permissions(&victim, std::fs::Permissions::from_mode(0o700)).unwrap();

@@ -14,12 +14,9 @@
 //!   `~/.zap` pointed at a tempdir, proving eval → detect → the last-run report, and
 //!   that detection never reads a report back.
 
-mod common;
-mod scratch;
-
 use std::collections::BTreeMap;
 
-use common::{gro, gro_available};
+use crate::common::{gro, gro_available};
 use serde::Deserialize;
 
 use zap_core::connection::{CommandOutput, Connection, MockConnection};
@@ -187,7 +184,7 @@ async fn detection_goldens() {
         let case: Case =
             serde_json::from_slice(&bytes).unwrap_or_else(|e| panic!("parse {name}: {e}"));
 
-        let home = scratch::tempdir().unwrap();
+        let home = crate::scratch::tempdir().unwrap();
         let files = home.path().join("cache/files");
         for (entry, content) in &case.content_cache {
             let cached = files.join(entry);
@@ -246,12 +243,12 @@ async fn run_detect_in_local_end_to_end() {
         eprintln!("skipping run_detect_in_local_end_to_end: ZAP_GRO not set");
         return;
     }
-    let proj = scratch::tempdir().unwrap();
+    let proj = crate::scratch::tempdir().unwrap();
     let config_path = proj.path().join("zap.ts");
     // A directory that surely exists locally, a package, and a package whose `check` is
     // a command — a path read, a manager query, and an operator command, end-to-end
     // against the real local machine.
-    scratch::write_config(
+    crate::scratch::write_config(
         &config_path,
         r"
 export default (zap) => {
@@ -266,7 +263,7 @@ export default (zap) => {
 
     // A report claiming everything converged, as a run long ago might have left it:
     // detection never reads it, so the pass below reads the target and replaces it.
-    let home = scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let stale = LastRun {
         version: LAST_RUN_VERSION,
         ran_at: "2026-01-01T00:00:00Z".to_owned(),

@@ -13,13 +13,10 @@
     reason = "test helpers outside `#[test]` fns panic on a failed setup or check"
 )]
 
-mod common;
-mod scratch;
-
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 
-use common::gro_available;
+use crate::common::gro_available;
 
 /// Which of the binary's streams goes to `/dev/full`.
 #[derive(Clone, Copy)]
@@ -102,10 +99,10 @@ fn a_lost_apply_report_fails_only_a_wetrun_that_changed_nothing() {
         eprintln!("skipping the lost apply report test: ZAP_GRO not set");
         return;
     }
-    let proj = scratch::tempdir().unwrap();
-    let home = scratch::tempdir().unwrap();
+    let proj = crate::scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let managed = proj.path().join("managed");
-    scratch::write_config(
+    crate::scratch::write_config(
         proj.path().join("zap.ts"),
         format!(
             "export default (zap) => {{\n    zap.target({{local: true}});\n    \
@@ -139,10 +136,10 @@ fn a_preview_whose_report_never_arrived_binds_no_wetrun() {
         eprintln!("skipping the withdrawn preview test: ZAP_GRO not set");
         return;
     }
-    let proj = scratch::tempdir().unwrap();
-    let home = scratch::tempdir().unwrap();
+    let proj = crate::scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let managed = proj.path().join("managed");
-    scratch::write_config(
+    crate::scratch::write_config(
         proj.path().join("zap.ts"),
         format!(
             "export default (zap) => {{\n    zap.target({{local: true}});\n    \

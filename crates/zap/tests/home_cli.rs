@@ -13,13 +13,10 @@
     reason = "test helpers outside `#[test]` fns panic on a failed setup or check"
 )]
 
-mod common;
-mod scratch;
-
 use std::path::Path;
 use std::process::{Command, Output};
 
-use common::gro_available;
+use crate::common::gro_available;
 
 /// Run `zap config validate <config>` in `cwd` with exactly this `HOME` / `ZAP_HOME`
 /// (`None`: unset).
@@ -58,7 +55,7 @@ fn names(dir: &Path) -> Vec<String> {
 fn write_config(dir: &Path) {
     use std::os::unix::fs::PermissionsExt as _;
     std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755)).unwrap();
-    scratch::write_config(
+    crate::scratch::write_config(
         dir.join("zap.ts"),
         "export default (zap) => {\n    zap.target({local: true});\n};\n",
     )
@@ -67,7 +64,7 @@ fn write_config(dir: &Path) {
 
 #[test]
 fn a_relative_home_is_refused_by_name_and_nothing_lands_in_the_cwd() {
-    let scratch = scratch::tempdir().unwrap();
+    let scratch = crate::scratch::tempdir().unwrap();
     let cwd = scratch.path().join("cwd");
     std::fs::create_dir(&cwd).unwrap();
     write_config(&cwd);
@@ -102,7 +99,7 @@ fn an_empty_zap_home_is_an_unset_one() {
         eprintln!("skipping an_empty_zap_home_is_an_unset_one: ZAP_GRO not set");
         return;
     }
-    let scratch = scratch::tempdir().unwrap();
+    let scratch = crate::scratch::tempdir().unwrap();
     let cwd = scratch.path().join("cwd");
     std::fs::create_dir(&cwd).unwrap();
     write_config(&cwd);
@@ -132,7 +129,7 @@ fn an_empty_zap_home_is_an_unset_one() {
 fn a_state_directory_that_is_not_zaps_own_is_refused_before_the_config_is_read() {
     use std::os::unix::fs::PermissionsExt as _;
 
-    let scratch = scratch::tempdir().unwrap();
+    let scratch = crate::scratch::tempdir().unwrap();
     let cwd = scratch.path().join("cwd");
     std::fs::create_dir(&cwd).unwrap();
     // No config: a refusal that came after the read would be a missing-config error.
@@ -172,7 +169,7 @@ fn a_state_directory_that_is_not_zaps_own_is_refused_before_the_config_is_read()
 
 #[test]
 fn a_config_with_its_own_locks_name_is_refused() {
-    let scratch = scratch::tempdir().unwrap();
+    let scratch = crate::scratch::tempdir().unwrap();
     let config = "export default (zap) => {\n    zap.target({local: true});\n};\n";
     std::fs::write(scratch.path().join("prod.lock"), config).unwrap();
     let zap_home = scratch.path().join("zap-home");

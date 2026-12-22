@@ -10,13 +10,10 @@
     reason = "test helpers outside `#[test]` fns panic on a failed setup or check"
 )]
 
-mod common;
-mod scratch;
-
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use common::{gro, gro_available, pinned};
+use crate::common::{gro, gro_available, pinned};
 use zap_core::config::eval_cache::observe_and_persist;
 use zap_core::config::{
     EvalCacheMode, EvalCacheObservation, eval_cached, eval_config, eval_config_raw,
@@ -44,7 +41,7 @@ fn zap_project(dir: &Path) {
 /// Write `body` to `<dir>/zap.ts` and return its path.
 fn write_config(dir: &Path, body: &str) -> PathBuf {
     let path = dir.join("zap.ts");
-    scratch::write_config(&path, body).unwrap();
+    crate::scratch::write_config(&path, body).unwrap();
     path
 }
 
@@ -54,7 +51,7 @@ async fn evaluates_a_minimal_config() {
         eprintln!("skipping evaluates_a_minimal_config: ZAP_GRO not set");
         return;
     }
-    let dir = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
     let path = write_config(
         dir.path(),
         r"
@@ -83,7 +80,7 @@ async fn preserves_var_references_in_target() {
         eprintln!("skipping preserves_var_references_in_target: ZAP_GRO not set");
         return;
     }
-    let dir = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
     let path = write_config(
         dir.path(),
         r"
@@ -118,7 +115,7 @@ async fn evaluates_a_config_with_a_relative_import() {
     }
     // A sibling helper module — config eval allows unrestricted reads, so a
     // repo-relative import resolves.
-    let dir = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
     std::fs::write(
         dir.path().join("helper.ts"),
         "export const PKG = 'ripgrep';\n",
@@ -165,7 +162,7 @@ async fn evaluates_a_config_importing_a_symlinked_dependency() {
     )
     .unwrap();
 
-    let dir = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
     std::fs::write(
         dir.path().join("package.json"),
         r#"{"name": "consumer", "type": "module", "dependencies": {"@probe/helper": "*"}}"#,
@@ -323,10 +320,10 @@ const CLOSED_SOURCES: &[(&str, &str, &str)] = &[
 ];
 
 /// The rows of [`CLOSED_SOURCES`] `gro` refuses before the driver's tables can, or
-/// doesn't have at all, and what each says there: its own clock refusal for
-/// `performance`, its refusal of code generation from strings, and a `ReferenceError`
-/// for a global it lacks. The driver keeps the entries, so a global `gro` comes to have
-/// is refused.
+/// doesn't have at all, and what each says there: its own clock and random refusals for
+/// `performance` and `crypto`, its refusal of code generation from strings, and a
+/// `ReferenceError` for a global it lacks. The driver keeps the entries, so a global
+/// `gro` comes to have is refused.
 const GRO_SAYS: &[(&str, &str)] = &[
     ("(0, eval)('Date.now()')", CODE_GENERATION),
     ("new Function('return new Date()')()", CODE_GENERATION),
@@ -361,13 +358,16 @@ const GRO_SAYS: &[(&str, &str)] = &[
     ("process.uptime()", "process is not defined"),
     (
         "crypto.getRandomValues(new Uint8Array(4))",
-        "crypto.getRandomValues is not a function",
+        "crypto.getRandomValues() is refused in eval (random): it is random, so the value would differ from run to run; write the value as a literal, or derive it from the module's own data",
     ),
     (
         "Object.getPrototypeOf(crypto).getRandomValues.call(crypto, new Uint8Array(4))",
-        "Cannot read properties of undefined (reading 'call')",
+        "crypto.getRandomValues() is refused in eval (random): it is random, so the value would differ from run to run; write the value as a literal, or derive it from the module's own data",
     ),
-    ("crypto.randomUUID()", "crypto.randomUUID is not a function"),
+    (
+        "crypto.randomUUID()",
+        "crypto.randomUUID() is refused in eval (random): it is random, so the value would differ from run to run; write the value as a literal, or derive it from the module's own data",
+    ),
     (
         "Crypto.prototype.randomUUID.call(crypto)",
         "Crypto is not defined",
@@ -438,7 +438,7 @@ async fn every_closed_ambient_source_throws_naming_itself() {
         sources.push_str(expression);
         sources.push_str(",\n");
     }
-    let dir = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
     let path = write_config(
         dir.path(),
         &format!(
@@ -540,7 +540,7 @@ async fn an_ambient_read_fails_the_evaluation() {
         ),
         ("Math.random()", "zap config eval: Math.random() is random"),
     ] {
-        let dir = scratch::tempdir().unwrap();
+        let dir = crate::scratch::tempdir().unwrap();
         let path = write_config(
             dir.path(),
             &format!(
@@ -567,7 +567,7 @@ async fn what_the_runtime_reads_for_itself_is_not_refused() {
         eprintln!("skipping what_the_runtime_reads_for_itself_is_not_refused: ZAP_GRO not set");
         return;
     }
-    let dir = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
     let path = write_config(
         dir.path(),
         r"
@@ -625,7 +625,7 @@ async fn webassembly_is_absent_and_the_hint_names_no_gro_flag() {
         eprintln!("skipping webassembly_is_absent_and_the_hint_names_no_gro_flag: ZAP_GRO not set");
         return;
     }
-    let dir = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
     let path = write_config(
         dir.path(),
         "export default (zap) => {\n    zap.target({local: true});\n    \
@@ -653,7 +653,7 @@ async fn a_config_past_the_memory_cap_fails_with_zap_s_hint() {
         eprintln!("skipping a_config_past_the_memory_cap_fails_with_zap_s_hint: ZAP_GRO not set");
         return;
     }
-    let dir = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
     let path = write_config(
         dir.path(),
         "const buffer = new ArrayBuffer(2 ** 31);\n\
@@ -681,7 +681,7 @@ async fn nothing_a_config_prints_corrupts_the_declaration() {
         eprintln!("skipping nothing_a_config_prints_corrupts_the_declaration: ZAP_GRO not set");
         return;
     }
-    let dir = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
     let path = write_config(
         dir.path(),
         r"
@@ -716,7 +716,7 @@ async fn pure_code_evaluates() {
         eprintln!("skipping pure_code_evaluates: ZAP_GRO not set");
         return;
     }
-    let dir = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
     let path = write_config(
         dir.path(),
         r"
@@ -809,7 +809,7 @@ async fn a_throwing_configs_error_renders_without_colour_and_escaped() {
         eprintln!("skipping a_throwing_configs_error_renders: ZAP_GRO not set");
         return;
     }
-    let dir = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
     let path = write_config(
         dir.path(),
         r#"
@@ -877,7 +877,7 @@ async fn allows_new_date_with_an_explicit_argument() {
     }
     // `new Date(0)` is deterministic (fixed input) and must stay allowed — only
     // the zero-arg clock read is rejected.
-    let dir = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
     let path = write_config(
         dir.path(),
         r"
@@ -900,7 +900,7 @@ async fn console_log_does_not_corrupt_output() {
     }
     // A stray `console.log` in a config must land on stderr, not prepend text to
     // the JSON the parent parses from stdout.
-    let dir = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
     let path = write_config(
         dir.path(),
         r"
@@ -941,8 +941,8 @@ async fn skip_mode_serves_the_cached_config_without_re_evaling() {
         );
         return;
     }
-    let dir = scratch::tempdir().unwrap();
-    let home = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let path = write_config(
         dir.path(),
         r"
@@ -991,8 +991,8 @@ async fn shadow_mode_re_evals_and_ignores_the_cached_value() {
         eprintln!("skipping shadow_mode_re_evals_and_ignores_the_cached_value: ZAP_GRO not set");
         return;
     }
-    let dir = scratch::tempdir().unwrap();
-    let home = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let path = write_config(
         dir.path(),
         r"
@@ -1045,8 +1045,8 @@ async fn shadow_flags_a_retargeted_link_that_skip_serves_stale() {
         );
         return;
     }
-    let dir = scratch::tempdir().unwrap();
-    let home = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     std::fs::write(dir.path().join("alpha.ts"), "export const id = 'alpha';\n").unwrap();
     std::fs::write(dir.path().join("beta.ts"), "export const id = 'beta';\n").unwrap();
     let data = dir.path().join("data.ts");
@@ -1101,8 +1101,8 @@ async fn skip_serves_nothing_when_the_lock_pins_another_build() {
         eprintln!("skipping skip_serves_nothing_when_the_lock_pins_another_build: ZAP_GRO not set");
         return;
     }
-    let dir = scratch::tempdir().unwrap();
-    let home = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let path = write_config(
         dir.path(),
         "export default (zap) => {\n    zap.target({local: true});\n};\n",
@@ -1152,8 +1152,8 @@ async fn an_imported_data_module_is_captured() {
         eprintln!("skipping an_imported_data_module_is_captured: ZAP_GRO not set");
         return;
     }
-    let dir = scratch::tempdir().unwrap();
-    let home = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let data = dir.path().join("version.ts");
     std::fs::write(&data, "export const version = 'alpha';\n").unwrap();
     let path = write_config(
@@ -1197,8 +1197,8 @@ async fn a_symlinked_config_s_manifest_holds_the_files_that_ran() {
         );
         return;
     }
-    let dir = scratch::tempdir().unwrap();
-    let home = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let real = dir.path().join("real");
     let linked = dir.path().join("linked");
     std::fs::create_dir_all(&real).unwrap();
@@ -1208,7 +1208,7 @@ async fn a_symlinked_config_s_manifest_holds_the_files_that_ran() {
     let dep = |id: &str| format!("export const id = '{id}';\n");
     std::fs::write(real.join("dep.ts"), dep("one")).unwrap();
     std::fs::write(linked.join("dep.ts"), dep("decoy")).unwrap();
-    scratch::write_config(
+    crate::scratch::write_config(
         real.join("zap.ts"),
         r"
 import * as dep from './dep.ts';
@@ -1256,8 +1256,8 @@ async fn bust_forces_a_fresh_eval_over_a_skip_hit() {
         eprintln!("skipping bust_forces_a_fresh_eval_over_a_skip_hit: ZAP_GRO not set");
         return;
     }
-    let dir = scratch::tempdir().unwrap();
-    let home = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let path = write_config(
         dir.path(),
         r"
@@ -1342,8 +1342,8 @@ async fn the_target_free_commands_eval_through_the_l0_cache() {
     // A fresh config dir + `~/.zap` per command, so each assertion is about that
     // command's own eval and not a sibling's leftovers.
     let fresh = || {
-        let dir = scratch::tempdir().unwrap();
-        let home = scratch::tempdir().unwrap();
+        let dir = crate::scratch::tempdir().unwrap();
+        let home = crate::scratch::tempdir().unwrap();
         let path = write_config(dir.path(), TARGET_FREE_CONFIG);
         (dir, home, path)
     };
@@ -1387,7 +1387,7 @@ async fn every_command_core(path: &Path) -> Vec<(&'static str, Result<(), Error>
         detect::run_detect_in, lock, plan::run_plan_in, run_config_validate_in,
         status::run_status_in, update::run_update_in,
     };
-    let home = || scratch::tempdir().unwrap();
+    let home = || crate::scratch::tempdir().unwrap();
     let mut results = Vec::new();
     let h = home();
     let h = Some(h.path());
@@ -1470,7 +1470,7 @@ export default (zap) => {
 };
 ";
     for (body, gate) in [(secret, "secret"), (structure, "structure")] {
-        let dir = scratch::tempdir().unwrap();
+        let dir = crate::scratch::tempdir().unwrap();
         let path = write_config(dir.path(), body);
         for (label, result) in every_command_core(&path).await {
             match (gate, &result) {
@@ -1495,7 +1495,7 @@ export default (zap) => {
 /// The wire JSON a config evaluates to, as a value, and the config it parses to. The
 /// config is in a project that links this checkout as `@fuzdev/zap`.
 async fn wire_of(body: &str) -> serde_json::Value {
-    let dir = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
     zap_project(dir.path());
     let path = write_config(dir.path(), body);
     let zap_core::config::EvaluatedConfig {
@@ -1517,7 +1517,7 @@ async fn wire_of(body: &str) -> serde_json::Value {
 
 /// The message a config's evaluation fails with.
 async fn eval_failure(body: &str) -> String {
-    let dir = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
     let path = write_config(dir.path(), body);
     match eval_config(&path, pinned()).await {
         Err(Error::ConfigEval {
@@ -1764,7 +1764,7 @@ async fn a_reference_in_a_field_that_takes_none_fails_the_eval_by_name() {
         eprintln!("skipping the misplaced-reference test: ZAP_GRO not set");
         return;
     }
-    let dir = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
     let path = write_config(
         dir.path(),
         r"
@@ -1813,7 +1813,7 @@ async fn a_config_written_in_a_shape_the_schema_does_not_have_is_rejected() {
         eprintln!("skipping the config-shape test: ZAP_GRO not set");
         return;
     }
-    let dir = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
     for (body, expected) in [
         (
             "zap.file({id: 'motd', path: '/etc/motd', content: ['inline', 'x']});",
@@ -1873,7 +1873,7 @@ async fn a_misplaced_reference_finding_escapes_the_names_it_holds() {
         eprintln!("skipping the escaped-finding test: ZAP_GRO not set");
         return;
     }
-    let dir = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
     let path = write_config(
         dir.path(),
         r"
@@ -2317,7 +2317,7 @@ async fn a_declared_null_fails_the_parse_by_name() {
         eprintln!("skipping a_declared_null_fails_the_parse_by_name: ZAP_GRO not set");
         return;
     }
-    let dir = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
     let config = |body: &str| {
         format!("export default (zap) => {{\n    zap.target({{local: true}});\n    {body}\n}};\n")
     };
@@ -2362,8 +2362,8 @@ async fn a_cached_value_the_parse_refuses_is_a_miss() {
         eprintln!("skipping a_cached_value_the_parse_refuses_is_a_miss: ZAP_GRO not set");
         return;
     }
-    let dir = scratch::tempdir().unwrap();
-    let home = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let path = write_config(
         dir.path(),
         r"
@@ -2410,7 +2410,7 @@ async fn the_config_evaluated_is_the_file_named_whatever_its_path_holds() {
         eprintln!("skipping the config path test: ZAP_GRO not set");
         return;
     }
-    let dir = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
     let declare = |id: &str| {
         format!(
             "export default (zap) => {{ zap.target({{local: true}}); \
@@ -2432,7 +2432,7 @@ async fn the_config_evaluated_is_the_file_named_whatever_its_path_holds() {
             std::fs::Permissions::from_mode(0o755),
         )
         .unwrap();
-        scratch::write_config(&real_path, declare("real")).unwrap();
+        crate::scratch::write_config(&real_path, declare("real")).unwrap();
         let impostor_path = dir.path().join(impostor);
         std::fs::create_dir_all(impostor_path.parent().unwrap()).unwrap();
         std::fs::write(&impostor_path, declare("impostor")).unwrap();

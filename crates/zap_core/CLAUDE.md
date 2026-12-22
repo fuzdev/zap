@@ -118,6 +118,9 @@ bin's progress sink, and keeps no run log under `~/.zap`.
 
 ## Testing
 
+The integration tests are one binary, `suite`: a new file in `tests/` takes a `mod`
+line in `tests/main.rs`, which `cargo xtask check-release` holds.
+
 The suite is **hermetic — no external/remote network dependency**. Command execution
 mocks through `MockConnection`; fetch tests serve bytes from a one-shot
 `std::net::TcpListener` on loopback. Tests that need `busybox`, `git`, `setfacl`,

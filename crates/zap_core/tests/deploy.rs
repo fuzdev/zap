@@ -11,12 +11,9 @@
     reason = "test helpers outside `#[test]` fns panic on a failed setup or check"
 )]
 
-mod common;
-mod scratch;
-
 use std::path::Path;
 
-use common::{gro, gro_available};
+use crate::common::{gro, gro_available};
 use zap_core::commands::deploy::{DeployOptions, run_deploy_in};
 use zap_core::error::Error;
 
@@ -25,7 +22,7 @@ use zap_core::error::Error;
 /// reach the connection surfaces as a connectivity error, not a false pass.
 fn write_config(dir: &Path, body: &str) -> std::path::PathBuf {
     let config_path = dir.join("zap.ts");
-    scratch::write_config(
+    crate::scratch::write_config(
         &config_path,
         format!(
             "export default (zap) => {{
@@ -52,7 +49,7 @@ async fn deploy_wetrun_rejects_unresolved_env_refs() {
         return;
     }
 
-    let proj = scratch::tempdir().unwrap();
+    let proj = crate::scratch::tempdir().unwrap();
     let config_path = write_config(
         proj.path(),
         r"	zap.file({
@@ -70,7 +67,7 @@ async fn deploy_wetrun_rejects_unresolved_env_refs() {
 		health: {domain: zap.env('ZAP_TEST_UNSET_HEALTH_DOMAIN'), path: '/ready'},
 	});",
     );
-    let home = scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
 
     let result = run_deploy_in(
         Some(home.path()),
@@ -106,8 +103,8 @@ async fn a_health_gate_without_a_domain_fails_to_parse() {
         return;
     }
 
-    let proj = scratch::tempdir().unwrap();
-    let home = scratch::tempdir().unwrap();
+    let proj = crate::scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let config_path = write_config(
         proj.path(),
         r"	zap.deploy({artifacts: ['build/'], path: '/srv/app', health: {path: '/ready'}});",
@@ -137,8 +134,8 @@ async fn a_blank_health_domain_is_caught_by_config_validate() {
         return;
     }
 
-    let proj = scratch::tempdir().unwrap();
-    let home = scratch::tempdir().unwrap();
+    let proj = crate::scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let config_path = write_config(
         proj.path(),
         r"	zap.deploy({

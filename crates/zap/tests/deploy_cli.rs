@@ -15,13 +15,10 @@
     reason = "test helpers outside `#[test]` fns panic on a failed setup or check"
 )]
 
-mod common;
-mod scratch;
-
 use std::path::Path;
 use std::process::Command;
 
-use common::gro_available;
+use crate::common::gro_available;
 
 fn zap(args: &[&str]) -> std::process::Output {
     let home = tempfile::tempdir().unwrap();
@@ -80,9 +77,9 @@ fn a_dirty_wetrun_without_force_is_refused_before_the_target() {
         eprintln!("skipping a_dirty_wetrun_without_force_is_refused_before_the_target");
         return;
     }
-    let proj = scratch::tempdir().unwrap();
+    let proj = crate::scratch::tempdir().unwrap();
     let home = tempfile::tempdir().unwrap();
-    scratch::write_config(
+    crate::scratch::write_config(
         proj.path().join("zap.ts"),
         "export default (zap) => {
 \tzap.target({host: 'zap-test.invalid', user: 'deploy'});

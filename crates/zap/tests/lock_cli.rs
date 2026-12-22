@@ -7,12 +7,9 @@
 //! `ZAP_HOME` / `HOME` in a temp dir. Requires `ZAP_GRO` (config eval), which the
 //! binary reads too; skips cleanly without it.
 
-mod common;
-mod scratch;
-
 use std::process::Command;
 
-use common::gro_available;
+use crate::common::gro_available;
 
 #[test]
 fn lock_writes_beside_a_config_named_by_its_file_name() {
@@ -20,10 +17,10 @@ fn lock_writes_beside_a_config_named_by_its_file_name() {
         eprintln!("skipping lock_writes_beside_a_config_named_by_its_file_name: ZAP_GRO not set");
         return;
     }
-    let proj = scratch::tempdir().unwrap();
-    let home = scratch::tempdir().unwrap();
+    let proj = crate::scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     // No tracked resource: `zap lock` writes an empty lock and fetches nothing.
-    scratch::write_config(
+    crate::scratch::write_config(
         proj.path().join("zap.ts"),
         "export default (zap) => {\n    zap.target({local: true});\n};\n",
     )
@@ -78,9 +75,9 @@ fn a_report_that_could_not_be_written_fails_only_an_answer_end_to_end() {
         eprintln!("skipping a_report_that_could_not_be_written…: no /dev/full");
         return;
     }
-    let proj = scratch::tempdir().unwrap();
-    let home = scratch::tempdir().unwrap();
-    scratch::write_config(
+    let proj = crate::scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
+    crate::scratch::write_config(
         proj.path().join("zap.ts"),
         "export default (zap) => {\n    zap.target({local: true});\n};\n",
     )

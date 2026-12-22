@@ -5,6 +5,11 @@ edition.workspace = true
 license.workspace = true
 publish = false
 description = "zap convergence engine — IO over a pure plan (config eval, detect, plan, execute)"
+autotests = false
+
+[[test]]
+name = "suite"
+path = "tests/main.rs"
 
 [dependencies]
 zap_types.workspace = true

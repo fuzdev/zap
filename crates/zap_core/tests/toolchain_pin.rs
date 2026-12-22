@@ -10,12 +10,9 @@
     reason = "test helpers outside `#[test]` fns panic on a failed setup or check"
 )]
 
-mod common;
-mod scratch;
-
 use std::path::{Path, PathBuf};
 
-use common::{gro, gro_available, toolchain};
+use crate::common::{gro, gro_available, toolchain};
 use zap_core::commands::lock::{render_lock, render_lock_check, run_lock_check_in, run_lock_in};
 use zap_core::commands::update::run_update_in;
 use zap_core::commands::{run_config_validate_in, status::run_status_in};
@@ -28,9 +25,9 @@ const CONFIG: &str = "export default (zap) => {\n    zap.target({local: true});\
 
 /// A scratch project with a config in it and no lock.
 fn project() -> (tempfile::TempDir, PathBuf) {
-    let dir = scratch::tempdir().unwrap();
+    let dir = crate::scratch::tempdir().unwrap();
     let path = dir.path().join("zap.ts");
-    scratch::write_config(&path, CONFIG).unwrap();
+    crate::scratch::write_config(&path, CONFIG).unwrap();
     std::fs::remove_file(lock_path_for(&path)).unwrap();
     (dir, path)
 }
@@ -52,7 +49,7 @@ async fn an_eval_needs_an_gro_and_a_pin() {
         eprintln!("skipping an_eval_needs_an_gro_and_a_pin: ZAP_GRO not set");
         return;
     }
-    let home = scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let (_dir, config) = project();
     let error = run_config_validate_in(Some(home.path()), None, &config)
         .await
@@ -101,7 +98,7 @@ async fn zap_lock_pins_the_gro_it_evaluated_with() {
         eprintln!("skipping zap_lock_pins_the_gro_it_evaluated_with: ZAP_GRO not set");
         return;
     }
-    let home = scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let (_dir, config) = project();
     let expected = toolchain().unwrap().gro_blake3;
     for before in [None, Some("a".repeat(64))] {
@@ -149,7 +146,7 @@ async fn a_stale_pin_refuses_and_lock_check_reports_it() {
         eprintln!("skipping a_stale_pin_refuses_and_lock_check_reports_it: ZAP_GRO not set");
         return;
     }
-    let home = scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let (_dir, config) = project();
     let stale = ContentHash::new("b".repeat(64)).unwrap();
     pin_lock(&config, stale.as_str());
@@ -177,7 +174,8 @@ async fn a_stale_pin_refuses_and_lock_check_reports_it() {
     );
 
     // The config is broken: an eval would fail. The check reports the pin and stops.
-    scratch::write_config(&config, "export default () => { throw new Error('x'); };\n").unwrap();
+    crate::scratch::write_config(&config, "export default () => { throw new Error('x'); };\n")
+        .unwrap();
     let check = run_lock_check_in(Some(home.path()), gro(), &config)
         .await
         .unwrap();

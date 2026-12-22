@@ -14,15 +14,12 @@
     reason = "test helpers outside `#[test]` fns panic on a failed setup or check"
 )]
 
-mod common;
-mod scratch;
-
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::{Command, Output};
 use std::time::{Duration, Instant};
 
-use common::gro_available;
+use crate::common::gro_available;
 
 /// Run `zap config validate <config>` in `cwd`, with `home` as its `HOME` and the parent
 /// of its `ZAP_HOME` — nothing of the developer's own.
@@ -67,11 +64,11 @@ fn a_working_directory_deno_json_gives_no_deno() {
         eprintln!("skipping a_working_directory_deno_json_gives_no_deno: ZAP_GRO not set");
         return;
     }
-    let cwd = scratch::tempdir().unwrap();
-    let home = scratch::tempdir().unwrap();
+    let cwd = crate::scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     std::fs::write(cwd.path().join("deno.json"), r#"{"unstable": ["kv"]}"#).unwrap();
     let config = cwd.path().join("zap.ts");
-    scratch::write_config(
+    crate::scratch::write_config(
         &config,
         r"
 export default async (zap) => {
@@ -117,8 +114,8 @@ fn a_package_planted_above_the_project_is_refused_before_it_runs() {
         );
         return;
     }
-    let root = scratch::tempdir().unwrap();
-    let home = scratch::tempdir().unwrap();
+    let root = crate::scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let planted = root.path().join("above/node_modules/@fuzdev/zap");
     let project = root.path().join("above/project");
     std::fs::create_dir_all(&planted).unwrap();
@@ -144,7 +141,7 @@ fn a_package_planted_above_the_project_is_refused_before_it_runs() {
     )
     .unwrap();
     let config = project.join("zap.ts");
-    scratch::write_config(
+    crate::scratch::write_config(
         &config,
         "import {recipe} from '@fuzdev/zap/recipe.js';\n\
          export default (zap) => { zap.target({local: true}); void recipe; };\n",
@@ -181,7 +178,7 @@ fn a_config_in_a_world_writable_directory_is_refused() {
         eprintln!("skipping a_config_in_a_world_writable_directory_is_refused: ZAP_GRO not set");
         return;
     }
-    let root = scratch::tempdir().unwrap();
+    let root = crate::scratch::tempdir().unwrap();
     let home = tempfile::tempdir().unwrap();
     let shared = root.path().join("shared");
     let planted = shared.join("node_modules/@fuzdev/zap");
@@ -193,7 +190,7 @@ fn a_config_in_a_world_writable_directory_is_refused() {
     .unwrap();
     std::fs::write(planted.join("recipe.js"), "export const recipe = 1;\n").unwrap();
     let config = shared.join("zap.ts");
-    scratch::write_config(
+    crate::scratch::write_config(
         &config,
         "import {recipe} from '@fuzdev/zap/recipe.js';\n\
          export default (zap) => { zap.target({local: true}); void recipe; };\n",
@@ -225,10 +222,10 @@ fn a_world_writable_config_file_is_refused() {
         eprintln!("skipping a_world_writable_config_file_is_refused: ZAP_GRO not set");
         return;
     }
-    let root = scratch::tempdir().unwrap();
-    let home = scratch::tempdir().unwrap();
+    let root = crate::scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let config = root.path().join("zap.ts");
-    scratch::write_config(
+    crate::scratch::write_config(
         &config,
         "export default (zap) => { zap.target({local: true}); };\n",
     )
@@ -271,8 +268,8 @@ fn a_refusal_after_a_stopped_walk_names_where_it_stopped() {
         );
         return;
     }
-    let root = scratch::tempdir().unwrap();
-    let home = scratch::tempdir().unwrap();
+    let root = crate::scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let project = root.path().join("project");
     let deploy = project.join("deploy");
     std::fs::create_dir_all(project.join("node_modules")).unwrap();
@@ -284,7 +281,7 @@ fn a_refusal_after_a_stopped_walk_names_where_it_stopped() {
     )
     .unwrap();
     let config = deploy.join("zap.ts");
-    scratch::write_config(
+    crate::scratch::write_config(
         &config,
         "export default (zap) => { zap.target({local: true}); };\n",
     )

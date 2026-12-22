@@ -25,13 +25,10 @@
     reason = "test helpers outside `#[test]` fns panic on a failed setup or check"
 )]
 
-mod common;
-mod scratch;
-
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
-use common::local_machine;
+use crate::common::local_machine;
 use zap_core::commands::apply::{ApplyReport, ApplyRun};
 use zap_core::commands::deploy::{
     DeployOutcome, DeployReport, DeployRun, FailureState, Rollback, RollbackOutcome, StepRecord,

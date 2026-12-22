@@ -8,9 +8,6 @@ use std::sync::OnceLock;
 /// `tempfile::tempdir()`, its directory pinned to `0755` and made a project. zap
 /// refuses to evaluate a config in a directory every user can write, which a bare temp
 /// directory is under `umask 000`, and one with no project `package.json` above it.
-// `allow`, not `expect`: each suite compiles this module, and the lint fires only in
-// a suite that doesn't call it.
-#[allow(dead_code, reason = "not every suite evaluates from a scratch dir")]
 pub fn tempdir() -> std::io::Result<tempfile::TempDir> {
     let dir = tempfile::tempdir()?;
     std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o755))?;
@@ -24,11 +21,6 @@ pub fn tempdir() -> std::io::Result<tempfile::TempDir> {
 /// `std::fs::write` of a config, the file pinned to `0644` (zap refuses a config file
 /// every user can write, which a written file is under `umask 000`), and, when there is
 /// a test `gro` and the config has no lock yet, a lock pinning it ([`pin_lock`]).
-// `allow`, not `expect`: as for `tempdir`.
-#[allow(
-    dead_code,
-    reason = "not every suite that evaluates from a scratch dir writes there"
-)]
 pub fn write_config(path: impl AsRef<Path>, contents: impl AsRef<[u8]>) -> std::io::Result<()> {
     write_file(&path, contents)?;
     pin_lock(path.as_ref())

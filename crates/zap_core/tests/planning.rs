@@ -6,10 +6,7 @@
 //! pure plan-diff logic itself is covered by `zap_types`' hand-authored goldens;
 //! this proves the eval → detect → diff wiring.
 
-mod common;
-mod scratch;
-
-use common::{gro, gro_available};
+use crate::common::{gro, gro_available};
 use zap_core::commands::plan::{render_plan, run_plan_in};
 use zap_core::lock::{lock_path_for, write_zap_lock};
 use zap_types::lock::{LockEntry, ZapLock};
@@ -23,11 +20,11 @@ async fn run_plan_in_local_end_to_end() {
         eprintln!("skipping run_plan_in_local_end_to_end: ZAP_GRO not set");
         return;
     }
-    let proj = scratch::tempdir().unwrap();
+    let proj = crate::scratch::tempdir().unwrap();
     let config_path = proj.path().join("zap.ts");
     // `/tmp` exists → converged → dropped from the fact; the bogus package is
     // surely absent → a create, fronted by the synthetic cache-update.
-    scratch::write_config(
+    crate::scratch::write_config(
         &config_path,
         r"
 export default (zap) => {
@@ -39,7 +36,7 @@ export default (zap) => {
     )
     .unwrap();
 
-    let home = scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let report = run_plan_in(Some(home.path()), gro(), &config_path, false, false)
         .await
         .expect("plan should succeed");
@@ -88,11 +85,11 @@ async fn plan_over_a_stale_pin_withholds_it_and_does_not_claim_converged() {
         );
         return;
     }
-    let proj = scratch::tempdir().unwrap();
+    let proj = crate::scratch::tempdir().unwrap();
     let config_path = proj.path().join("zap.ts");
     // A literal url, never dialed: `plan` does no network IO, and the pin is withheld
     // before any fetch could be considered.
-    scratch::write_config(
+    crate::scratch::write_config(
         &config_path,
         r"
 export default (zap) => {
@@ -110,7 +107,7 @@ export default (zap) => {
     // An on-disk entry whose config_hash deliberately doesn't match the config — the
     // shape a forgotten `zap update` after a version bump leaves behind.
     let mut lock = ZapLock {
-        toolchain: common::toolchain(),
+        toolchain: crate::common::toolchain(),
         ..ZapLock::default()
     };
     lock.entries.insert(
@@ -122,7 +119,7 @@ export default (zap) => {
     );
     write_zap_lock(&lock_path_for(&config_path), &lock).unwrap();
 
-    let home = scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let report = run_plan_in(Some(home.path()), gro(), &config_path, false, false)
         .await
         .expect("plan should succeed — a stale pin is a verdict, not an error");
@@ -155,9 +152,9 @@ async fn plan_cold_start_holds_a_missing_pin_and_names_the_fix() {
         );
         return;
     }
-    let proj = scratch::tempdir().unwrap();
+    let proj = crate::scratch::tempdir().unwrap();
     let config_path = proj.path().join("zap.ts"); // no adjacent zap.lock
-    scratch::write_config(
+    crate::scratch::write_config(
         &config_path,
         r"
 export default (zap) => {
@@ -172,7 +169,7 @@ export default (zap) => {
     )
     .unwrap();
 
-    let home = scratch::tempdir().unwrap();
+    let home = crate::scratch::tempdir().unwrap();
     let report = run_plan_in(Some(home.path()), gro(), &config_path, false, false)
         .await
         .expect("plan should succeed");
