@@ -1,5 +1,25 @@
 # @fuzdev/zap
 
+## 0.6.0
+
+### Minor Changes
+
+- fix: `postgres_backup_script` counts the new backup's own size before it starts, so a large store no longer passes the free-space floor and then fills the disk ([4b4f53b](https://github.com/fuzdev/zap/commit/4b4f53b))
+  
+  - the script refuses unless the backup directory's filesystem has `min_free_mib` plus the new backup at its largest: the database's size and a seventh more (`bytea` that doesn't compress grows in a dump), and the archived files uncompressed; `min_free_mib` (still 256 by default) is now what a backup leaves free, not all it asks for
+  - a host with less than that free now fails its backup, and a deploy that takes one in `deploy.prepare` stops: check `df` against the database and the archived directories before applying, and where it falls short remove old backups by hand; `keep` prunes only after a backup succeeds, so lowering it frees nothing until one does
+  - the script runs `psql`, which comes with `pg_dump` in the PostgreSQL client package
+  - apply the config to install the new script
+- fix: a file with no declared mode, and a parent directory zap makes, are never writable by group or others ([6c298f9](https://github.com/fuzdev/zap/commit/6c298f9))
+  
+  - they are created at `0644` and `0755` less the umask, where they were `0666` and `0777`; nothing changes under the usual `022`, and under `002` they lose group write
+
+### Patch Changes
+
+- fix: a created user's existing home gets the user's group on Ubuntu 25.10 and later ([fa38b15](https://github.com/fuzdev/zap/commit/fa38b15))
+  
+  - the step named the group as `<name>:`, which uutils' `chown` reads as no group change, so a home that was there before the account kept its old group; it now looks the group up with `id -g` and names it
+
 ## 0.5.0
 
 ### Minor Changes
