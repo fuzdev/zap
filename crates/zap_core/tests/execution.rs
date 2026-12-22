@@ -1241,7 +1241,7 @@ fn user_commands() -> (Plan, UserCommands) {
     let commands = UserCommands {
         useradd: "id -u -- 'deploy' >/dev/null 2>&1 || sudo useradd -m -d '/home/deploy' -- 'deploy'",
         // an absent account's home is nothing or root's: given to the user either way
-        home_owner: "sudo chown -h -- 'deploy:' '/home/deploy'",
+        home_owner: "g=$(id -g -- 'deploy') && sudo chown -h -- 'deploy':\"$g\" '/home/deploy'",
         dir: format!(
             "sudo mkdir -p -- '/home/deploy/.ssh' && {}",
             dir_attrs_command(

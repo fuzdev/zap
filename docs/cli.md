@@ -94,7 +94,7 @@ performs it:
 ```
   [+] deploy  (user)
       > id -u -- 'deploy' >/dev/null 2>&1 || sudo useradd -m -d '/home/deploy' -s '/bin/bash' -- 'deploy'
-      > sudo chown -h -- 'deploy:' '/home/deploy'
+      > g=$(id -g -- 'deploy') && sudo chown -h -- 'deploy':"$g" '/home/deploy'
       > sudo usermod -s '/bin/bash' -- 'deploy'
       = dir /home/deploy/.ssh  (mode 700, owner deploy:deploy, as root, created if missing)
       = put /home/deploy/.ssh/authorized_keys  (mode 600, as deploy; 126 bytes, sha512 ef415c5c6a4db94b…)

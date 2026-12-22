@@ -152,12 +152,13 @@ pub(super) fn user_steps(user: &UserResource, detected: Option<&Detection>) -> V
 
 /// Give `/home/<name>` itself to the user and its primary group: `chown -h`, so a link
 /// planted at the name since detection is changed rather than followed, and never
-/// recursive. `<name>:`, a trailing colon and no group, names the user's login group in
-/// GNU and `BusyBox` `chown` alike.
+/// recursive. The group is looked up and named: `<name>:`, a trailing colon and no group,
+/// is the user's login group to GNU and `BusyBox` `chown`, and no group change at all to
+/// uutils' (Ubuntu's since 25.10). An account `id` can't read fails the step.
 fn home_owner_step(username: &AccountName) -> PlanStep {
+    let name = single_quote(username.as_str());
     PlanStep::run(format!(
-        "sudo chown -h -- {} {}",
-        single_quote(&format!("{}:", username.as_str())),
+        "g=$(id -g -- {name}) && sudo chown -h -- {name}:\"$g\" {}",
         single_quote(&user_home_dir(username))
     ))
 }
@@ -454,11 +455,12 @@ mod tests {
     }
 
     /// The home's owner change: the directory itself (`-h`, never `-R`), to the user and
-    /// its login group (`deploy:`), right after the account is created — only for an
+    /// its login group, right after the account is created — only for an
     /// absent account with an attribute under its home.
     #[test]
     fn a_created_users_home_is_given_to_it_after_useradd() {
-        let chown = "sudo chown -h -- 'deploy:' '/home/deploy'".to_owned();
+        let chown =
+            "g=$(id -g -- 'deploy') && sudo chown -h -- 'deploy':\"$g\" '/home/deploy'".to_owned();
         let useradd =
             "id -u -- 'deploy' >/dev/null 2>&1 || sudo useradd -m -d '/home/deploy' -- 'deploy'";
         let managed = user(serde_json::json!({"username": "deploy", "home_mode": "750"}));

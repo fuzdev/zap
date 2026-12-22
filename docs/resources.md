@@ -324,8 +324,8 @@ cases where that would be wrong fail loudly instead:
   was, owned by root typically, and copies no skeleton files into it:
   - when Zap creates the account, the creation gives the directory
     itself, not what it holds, to the user and its login group after `useradd`:
-    `sudo chown -h -- 'deploy:' '/home/deploy'`, a no-op when `useradd` made
-    the directory;
+    `g=$(id -g -- 'deploy') && sudo chown -h -- 'deploy':"$g" '/home/deploy'`, a
+    no-op when `useradd` made the directory;
   - for an existing account, a directory the user owns or root owns is as
     declared and keeps its owner, so a home sshd's `ChrootDirectory` needs root
     to own stays root's;

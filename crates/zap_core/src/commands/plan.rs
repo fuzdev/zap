@@ -501,7 +501,7 @@ mod tests {
             var: &zap_types::last_run::ReportVar::unset,
         });
         let report = report(planned.plan.changes, detected);
-        let chown = "> sudo chown -h -- 'deploy:' '/home/deploy'\n";
+        let chown = "> g=$(id -g -- 'deploy') && sudo chown -h -- 'deploy':\"$g\" '/home/deploy'\n";
         let plan = render_plan(&report);
         assert!(plan.contains(chown), "{plan}");
         let diff = render_plan_diff(&report);

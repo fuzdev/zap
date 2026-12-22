@@ -337,8 +337,7 @@ fn the_fstab_entry_is_added_by_installing_a_new_table_under_both_shells() {
 
 /// The root-owned home `useradd` leaves as it was is given to the user by the
 /// creation's own step, as root (`fakeroot`'s): the directory itself, to the user and
-/// its login group (`<name>:`, read by GNU and `BusyBox` `chown` alike), with nothing
-/// under it changed; a link at the name is changed itself, and where it points is left
+/// its login group (looked up with `id -g`), with nothing under it changed; a link at the name is changed itself, and where it points is left
 /// root's. The user is the test's own account, whose login group the passwd database
 /// names, planned as an absent one.
 #[test]
@@ -381,9 +380,9 @@ fn a_created_users_root_owned_home_is_given_to_it_and_its_login_group_under_both
     assert_eq!(
         *step,
         format!(
-            "sudo chown -h -- {} {}",
-            zap_types::shell::single_quote(&format!("{name}:")),
-            zap_types::shell::single_quote(&home)
+            "g=$(id -g -- {name}) && sudo chown -h -- {name}:\"$g\" {}",
+            zap_types::shell::single_quote(&home),
+            name = zap_types::shell::single_quote(&name)
         )
     );
     let want = format!("{}:{}", me.uid, me.gid);
