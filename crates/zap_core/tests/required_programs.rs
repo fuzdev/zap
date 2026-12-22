@@ -40,6 +40,25 @@ fn the_programs_the_gated_tests_run_are_installed() {
     );
 }
 
+/// The tests' stand-in commands reach the `BusyBox` shell through `PATH`, which a
+/// build that prefers its own applets never looks at (Ubuntu's `busybox-static`).
+#[test]
+fn the_busybox_shell_looks_commands_up_on_path() {
+    let ran_its_own = Command::new("busybox")
+        .args(["sh", "-c", "PATH=/nonexistent; mktemp -u"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success());
+    assert!(
+        !ran_its_own,
+        "this `busybox` runs its own applets whatever PATH holds, so the tests' stand-in \
+         commands never run — install Debian's or Ubuntu's `busybox` package, not \
+         `busybox-static`"
+    );
+}
+
 #[test]
 fn the_gro_the_eval_tests_run_is_named() {
     let named = std::env::var_os("ZAP_GRO").filter(|path| Path::new(path).is_absolute());

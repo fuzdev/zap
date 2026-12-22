@@ -48,6 +48,10 @@ says the absence is expected:
 | `zap_core` | `gro` (`ZAP_GRO`), `busybox`, `git`, `setfacl`, `getfacl` |
 | `xtask` | `openssl`, `curl`, `busybox` |
 
+The `busybox` is Debian's or Ubuntu's `busybox` package. The shell of
+`busybox-static` runs its own applets before it looks at `PATH`, where the tests put
+their stand-in commands, so `zap_core`'s `required_programs` refuses it.
+
 `gro` is the one not looked up on `PATH`: the tests that evaluate a config run
 the gro `ZAP_GRO` names, by absolute path
 (`ZAP_GRO=/abs/path/to/gro cargo test --workspace`). The site's

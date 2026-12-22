@@ -101,15 +101,17 @@ jobs:
       # The `zap_core` and `xtask` suites run their sh-vs-BusyBox pairs (the
       # observe batch, command delivery, the Alpine preparation script) under
       # BusyBox too, and drop that leg silently without it; their
-      # `required_programs` tests fail the run instead. `busybox true` proves
-      # the binary runs, not only that it is on `PATH`. The access-list cases
+      # `required_programs` tests fail the run instead. The access-list cases
       # need `setfacl` and `getfacl` (the `acl` package) the same way.
+      #
+      # The install is unconditional: the runner image carries `busybox-static`,
+      # whose shell runs its own applets before it looks at `PATH`, so the tests'
+      # stand-in commands never run. The `busybox` package replaces it.
+      # `busybox true` proves the binary runs, not only that it is on `PATH`.
       - name: Install BusyBox and acl
         run: |
-          if ! command -v busybox >/dev/null || ! command -v setfacl >/dev/null; then
-            sudo apt-get update
-            sudo apt-get install -y busybox acl
-          fi
+          sudo apt-get update
+          sudo apt-get install -y busybox acl
           busybox true
           getfacl --version
 
