@@ -1,0 +1,1 @@
+export{t as component}from"../chunks/Brn02p1l.js";
