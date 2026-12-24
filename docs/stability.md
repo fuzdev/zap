@@ -22,9 +22,12 @@ A change to any of these is a breaking change, and the release notes name it.
 | The deploy layout on the target (`releases/` and its release names, `current`, `shared/`, `deploy_info.json`, the `.zap-deploy.lock` file) and the health and readiness contract | [deploy.md](./deploy.md) |
 | Zap's state on the target: one marker per owed restart or reload under `/var/lib/zap/pending/`, a `build`'s `<output>.zap-build` provenance sidecar, and an extracted `remote` file's `.zap_remote_hash` sentinel | [concepts.md](./concepts.md), [detection.md](./detection.md) |
 
-`zap.lock` is the one file Zap writes that you commit, so it carries the one
-migration promise: if its format version ever moves, Zap will read the old
-version and rewrite it in the new one, so you won't re-mint it by hand.
+`zap.lock` is the one file Zap writes that you commit. When its format version
+moves, `zap lock` rebuilds an older lock in the new format, and other commands
+may refuse it until then, with a hint to run `zap lock`. The rebuild fetches
+every tracked source again, so an entry whose upstream moved gets a new pin:
+read the lock's diff before you commit it. See
+[lock.md](./lock.md#the-toolchain-pin).
 
 ## Discarded on upgrade, by design
 
