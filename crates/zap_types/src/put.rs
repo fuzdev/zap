@@ -21,6 +21,14 @@
 //! entry) and `zap_core`'s connection (every content write and directory change, and
 //! deploy's archive upload), so a plan step and an executor write install a file the
 //! same way.
+//!
+//! Some steps write, or change a directory, on their own: a
+//! [`DirStep`](crate::plan::DirStep) makes its directory with `mkdir -p` before
+//! [`DIR_ATTRS`] sets it, a `pg_hba.conf` rule has its own script
+//! ([`PG_HBA_ADD_RULE`](crate::postgres::PG_HBA_ADD_RULE)), a `swap` allocates and
+//! formats its file by name once [`SWAP_PATH_CHECK`](crate::plan::SWAP_PATH_CHECK) has
+//! passed its path, and a `user`'s home directory is given its owner and mode by name
+//! (`chown -h`, `chmod`).
 
 use serde::{Deserialize, Serialize};
 

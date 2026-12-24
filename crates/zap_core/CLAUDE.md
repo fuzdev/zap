@@ -8,73 +8,33 @@ execution over a `Connection`, secrets, the lock, the last-run report, content
 resolution, and event emission. The pure plan fact comes from `zap_types`; this
 crate detects, diffs (via `zap_types`), executes, and emits.
 
-Deps: `zap_types`, `fuz_eval`, `thiserror`, `tokio`, `serde` / `serde_json`,
-`blake3`, `time`, `reqwest` + `rustls` (with `ring` as the provider, installed by
-`tls.rs`), `ring` (operator-side SHA-512, only through `digest.rs`), `nix`, `rustix`
-(`lgetxattr` only, for a file's access list), `tempfile`. The
-`[dependencies]` comments in `Cargo.toml` say what each is for.
-
 ## Modules
 
-A map; each module's `//!` doc and its items' rustdoc are the detail.
+`src/lib.rs` lists the modules, and each one's `//!` doc is the detail. Where to look:
 
-- `commands` (`commands/`) — the command cores (`run_plan`, `run_apply`,
-  `run_detect`, `run_status`, `run_deploy`, `run_lock`, `run_lock_check`,
-  `run_update`, `run_config_validate`). Each convergence, deploy, lock-check and
-  update core returns a report with its own `exit_code`; `run_lock` and
-  `run_config_validate` succeed or return an `Error`. The `render_*` builders
-  are pure. `deploy/` is the release push (`mod.rs` the run, its gates and drift
-  preflight; `checkout.rs` the git reads; `live.rs` the target's live release;
-  `walk.rs` the step walk; `health.rs` the HTTP polls; `rollback.rs` the
-  auto-rollback; `render.rs` its text), `prompt.rs` the terminal confirmation rule,
-  `preview.rs` the preview a run recorded (`RecordedPreview`) and its compare-and-delete
-  withdrawal, which the bin runs when the report that shows it can't be written. The
-  pieces the cores share:
-  `target.rs` (the two eval seams, the private `config_gates`, and binding the
-  target), `detect_pass.rs` (the detection pass, its record, and the diff),
-  `checks.rs` (the structural and env gates, the plan's findings, and the
-  verdict and refusal banners), `render.rs` (the plan renders), and
-  `result_table.rs` (the timed table of what a wetrun ran, apply's and deploy's,
-  and the duration format of it and of their verdict lines).
-- `config` (`config/`) — `eval` (`eval_config`: the raw `fuz_eval` call with
-  `DRIVER_JS` read from `driver.js`, `map_eval_error` onto Zap's `Error`, the
-  `ZapConfig` parse), `eval_cache` (`eval_cached`, the L0 eval cache every command
-  core goes through: a manifest from gro's module graph, re-validated on lookup),
-  and `gro` (the `--gro` / `ZAP_GRO` setting, the lock's toolchain pin, the pin
-  cache). What the driver is for: `DRIVER_JS`'s rustdoc.
-- `connection` (`connection/`) — the `Connection` enum (`Local` / `Ssh` / `Mock`):
-  command runs, the native-first local file ops (`local_put.rs`: writes, directory
-  creation, directory attributes) and the `sudo` scripts over SSH, and `observe/`,
-  which runs a pass's batches per lane under their deadlines.
-- `resource` (`resource/`) — detection and execution of each kind over a
-  `Connection`; `pending.rs` is the pending-trigger markers under
-  `/var/lib/zap/pending/`.
-- `resolve` — runtime string resolution: the checked command, `env` value, and SQL
-  identifier forms (refusing by variable name), and the strict env-file reader.
-- `resolver` — content resolution for `remote` files, `build` sources and `apt_repo` keys (`resolve_content_within` caps a fetch):
-  fetch-and-hash into the content-addressed cache, minisign verification.
-- `lock` (`lock/`) — `zap.lock` IO (`update_zap_lock` / `write_zap_lock`, under one
-  `flock` on the lock file confirmed to still be the file at its path), the cold-start mint (`resolve_lock`), and
-  `inspect_lock` / `classify_lock` for the read-only commands.
-- `secret` (`secret/`) — the masker: registers each secret reference's value and
-  masks it out of everything printed or written.
-- `last_run`, `deploy_preview` — the IO of the two records under `~/.zap` (shapes and
-  review rules: `zap_types`).
-- `home` — the `~/.zap` layout and its ownership checks.
-- `escape` — what makes printed text safe to read (`escape_line`, `render_block`,
-  `escape_json_line`).
-- `event` — event emission (`EventHandler`, masked at the boundary by
-  `mask_handler`): the `--json` stream, or a text-mode wetrun's live progress.
-- `progress` — the progress lines a text-mode wetrun shows as each phase starts
-  (`render_progress`), the `Notice` for a phase that is no event, and the
-  `ProgressSink` the bin injects (standard error).
-- `error` — the engine `Error`, its exit codes, `hint()`, masking, and `render()`;
-  `error_code()` and `io_error_code` classify a failed change (a native io error by
-  its kind, a script's exit status and stderr, or bare text, by
-  `zap_types::error_code::classify_error`).
-- `digest` — Zap's only operator-side SHA-512 (the target computes its own with
-  `sha512sum`). `tls` — `build_http_client`, the one HTTP client
-  seam and its redirect policy.
+- a command: `commands/<command>.rs`, and `commands/deploy/mod.rs`, which names its
+  submodules. The cores share `target.rs` (the eval seams and gates),
+  `detect_pass.rs` (the pass and its record), `checks.rs` (gates, findings, banners),
+  `prompt.rs`, and `preview.rs` (a recorded preview and its withdrawal);
+- the config eval: `config/mod.rs`; every core evals through `config/eval_cache.rs`;
+- running a command or writing a file on either connection: `connection/mod.rs`; a
+  pass's reads: `connection/observe/mod.rs`;
+- a kind's detection and execution, and the pending-trigger markers: `resource/`;
+- references, `~`, and the env file: `resolve.rs`. Fetching, hashing and verifying
+  content is `resolver/`;
+- `zap.lock` IO: `lock/mod.rs`; the layout of `~/.zap`: `home.rs`.
+
+One home each:
+
+- **Printed text** goes through `escape`, masked by `secret` first and escaped after,
+  never the other way round.
+- **An HTTP client** is built only in `tls`: `build_http_client` for a fetch (it
+  refuses a redirect to a URL Zap wouldn't fetch), `build_probe_client` for a deploy's
+  polls (no redirect at all).
+- **Operator-side SHA-512** is only `digest`.
+- **A failed change's code** is `error`'s to read from an `Error` or a native io error
+  (`error_code()`, `io_error_code`), and `zap_types::error_code::classify_error`'s from
+  an exit status or bare text.
 
 Not built: `dag` (one layered scheduler shared by resources and pipeline steps);
 execution is sequential. The `event` module streams to stdout JSON-lines, or to the
@@ -140,8 +100,3 @@ a case there. A test of what a write keeps or a made directory inherits takes it
 directory from `test_scratch::tempdir` (under the build's target directory), since
 below `/tmp` nothing is kept. `tests/renders.rs` fails for a render fn missing from its
 hostile-string table.
-
-## Conventions
-
-See the [fuz-stack skill](https://docs.fuz.dev/skills/fuz-stack) for shared Rust/workspace conventions. snake_case functions,
-PascalCase types; `# Errors` docs on fallible public functions.

@@ -23,24 +23,12 @@ evaluated by a pinned `gro eval` (in its kernel sandbox) to inert JSON. Scope an
 ## This repo holds two things
 
 1. **The convergence CLI**: the pure-Rust `zap` binary, a Cargo workspace under
-   `crates/`.
+   `crates/`. `zap` is a thin argh shell over `zap_core::commands`, `zap_core` the IO
+   engine, `zap_types` the pure domain model, and `xtask` the dev automation.
 2. **The docs website and the TypeScript authoring surface**: a static SvelteKit site
    on the Fuz stack under `src/`, which also exports the `zap.ts` builder types
    (`src/lib/zap.ts`, `src/lib/schema.ts`) and the `recipe_*.ts` library. It is not an
    app; there is no web UI.
-
-```
-docs/                 # the public docs: one markdown file per page, rendered on the site
-src/
-├── routes/           # the site; docs/*.md become tomes via src/routes/docs/docs.gen.ts
-└── lib/              # the authoring surface: zap.ts, schema.ts, recipe_*.ts
-crates/
-├── zap/              # the `zap` binary: a thin argh shell over zap_core::commands
-├── zap_core/         # the IO engine: config eval, detection, execution, lock, deploy
-├── zap_types/        # the pure domain model: schema, plan fact, hashing, verdicts
-└── xtask/            # dev automation (cargo xtask), differential fixtures
-Cargo.toml            # workspace manifest
-```
 
 ## Where truth lives
 
@@ -50,6 +38,8 @@ Cargo.toml            # workspace manifest
   positioning.
 - **Engine architecture**: `crates/zap_core/CLAUDE.md` and `crates/zap_types/CLAUDE.md`
   map the modules; each module's `//!` doc is the detail. Update both with the code.
+- **Adding a resource kind**: `docs/contributing.md` § Adding a resource kind is the
+  recipe, in both languages.
 - **The site**: `src/routes/docs/docs.gen.ts` holds the ordered list of docs pages
   (`DOCS`); a new or renamed `docs/*.md` is added there, then `gro gen`.
 
@@ -64,7 +54,9 @@ Each is stated in full where it points; know them before touching the engine.
   the `run_*_in` cores), the toolchain pin from `zap.lock` (`zap lock` writes it),
   and the `ZapConfig` parse (`zap_core::config`). The
   walls and the project rules are `docs/security.md` § The config can only
-  describe; update it with any change to them.
+  describe; update it with any change to them. Gro's `eval` and `prices` bench suites
+  read `crates/zap_core/src/config/driver.js` by path, so a move or rename needs a
+  paired change there.
 - **A wetrun executes only the reviewed plan.** Rule: `zap_types::last_run::review_plan`;
   gate: `zap_core::commands::apply` (`zap deploy` has its own preview). On a terminal
   the bin injects its `TerminalPrompt` (the `zap_core::commands::prompt::Prompt`
@@ -74,13 +66,16 @@ Each is stated in full where it points; know them before touching the engine.
   Statement: `docs/concepts.md`; prompt UX: `docs/cli.md`.
 - **Detection reads live.** No detection cache: every pass reads through typed
   queries batched per privilege lane, and a failed read holds the resource
-  (`undetermined`, exit 1). The last-run report under `~/.zap` is the only memory.
-  `docs/detection.md`.
+  (`undetermined`, exit 1; deploy's preflight exits 2). A few kinds read a failed
+  probe as `absent` on purpose: `docs/detection.md` § Kinds that read a failed probe
+  as absent. A pass writes the last-run report under `~/.zap`, and detection never
+  reads it. `docs/detection.md`.
 - **The schema makes bad states unrepresentable.** `crates/zap_types/CLAUDE.md`
   § Modeling principles.
 - **State.** `zap.lock` (only `apply --wetrun`, `zap lock`, and `zap update` write
-  it) and, on the target, `/var/lib/zap/pending/<service>`. `docs/lock.md`,
-  `docs/concepts.md`.
+  it) and, on the target, the pending-trigger markers in `/var/lib/zap/pending/`, a
+  `build`'s `<output>.zap-build` sidecar, and an extracted `remote` file's
+  `.zap_remote_hash`. `docs/lock.md`, `docs/concepts.md`.
 - **Authority is SSH plus `sudo`.** Privileged commands carry `sudo`; on a local
   target file operations try natively first, over SSH they run under `sudo`.
   `docs/targets.md`.
@@ -96,27 +91,21 @@ app's name. The catalog and the design rules are `docs/recipes.md`.
 
 ## Commands
 
-Website and TS surface:
+Both halves have to be green before a commit. `gro check` runs none of the Rust
+checks, and doesn't lint; CI adds `--lint --build`.
 
 ```bash
 gro check     # typecheck, test, gen --check, format check (run before committing)
 gro gen       # regenerate the docs tomes after editing docs/*.md or docs.gen.ts
-gro build     # static build
-gro deploy    # build and push to the deploy branch
-```
-
-Engine (`rust-toolchain.toml` pins the toolchain for local builds and CI):
-
-```bash
-cargo check --workspace      # typecheck the Rust workspace
-cargo clippy --workspace --all-targets   # lints (pedantic + nursery)
-cargo test --workspace       # the Rust suite
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace       # with ZAP_GRO set, see Testing
+cargo xtask check-release    # no test or audit crate in the binary, no undeclared test file
 cargo fmt -p zap -p zap_core -p zap_types -p xtask   # format (see below)
 cargo xtask install          # release build → ~/.zap/bin/zap (the global binary)
-cargo xtask build-musl       # static musl binaries (x86_64 + aarch64; needs zig + cargo-zigbuild)
-cargo xtask check-release    # release-readiness audit
-cargo xtask differential     # oracle (origin/main) vs candidate on the VMs (docs/differential.md)
 ```
+
+CI also builds the docs with rustdoc warnings denied: that command and the other
+builds are in `docs/contributing.md`.
 
 Format with the packages named, not `cargo fmt --all`: rustfmt follows the path-dep'd
 sibling crates and would reformat files in the `fuz` checkout. `check` / `clippy` /
@@ -139,23 +128,23 @@ each consumer's `zap.lock` pins it: after updating the copy, `zap lock` re-pins.
   `/`, or `--` (GitHub and mdz slug those differently). One heading per id within a
   page.
 - Real output beats described output: paste what the binary prints.
-- No incidental counts, no dates, no "landed"/"fixed"/"used to", no internal host names,
-  no private-repo paths. The docs describe the tool, not its history.
+- No internal host names in an example or in pasted output.
 
 ## Testing
 
 Hermetic: nothing in the suite reaches a remote host. Tests gated on an external
 program skip without it, and a crate's `tests/required_programs.rs` fails unless
 the program is present or `ZAP_TEST_ALLOW_NO_<NAME>=1`. Config-eval tests need
-`ZAP_GRO`, an absolute path to a runnable build, set for the test run (`ZAP_GRO=<abs
-path to gro/target/gro_snapshot/release/fgro> cargo test --workspace`). The
+`ZAP_GRO`, the absolute path of gro itself and not a link to it, set for the test
+run (`ZAP_GRO=/abs/path/to/gro cargo test --workspace`). The
 per-crate gates: `docs/contributing.md`; the VMs: `docs/testing.md`; the
 differential harness: `docs/differential.md`.
 
 ## Relationships
 
-- **Fuz**: the sibling repository whose `fuz_eval` crate Zap's engine depends on by
-  relative path (`../fuz`), and the curated installer for first-party binaries.
+- **Fuz**: the sibling checkout at `../fuz`, which the workspace doesn't build
+  without: the engine depends on its `fuz_eval` crate and `xtask` on `fuz_audit`, by
+  relative path. Installing Zap through Fuz is planned, not built.
 - **Gro**: builds `gro`, the runtime every config is evaluated with; Zap runs it
   as a separate binary, never links it.
 - **fuz_app**: Zap's `fuz_app_*` recipes and `deploy` conventions (`/ready`,

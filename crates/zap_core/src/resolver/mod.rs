@@ -1,4 +1,5 @@
-//! Content resolution for a `remote` file's content and a `build`'s source.
+//! Content resolution for a `remote` file's content, a `build`'s source, and an
+//! `apt_repo`'s key.
 //!
 //! Fetch a URL, verify its blake3 (and, for a `build` source that declares `verify`, its
 //! minisign signature), and cache the verified bytes under

@@ -7,8 +7,8 @@
 //! Apply → Observe). Determinism is enforced by the crate graph: with no clock
 //! and no RNG in the dependency set, a plan literally cannot vary run-to-run.
 //!
-//! The module map, the plan fact, and the modeling principles are in this crate's
-//! `CLAUDE.md`.
+//! Which module is the one home of what, the plan fact, and the modeling principles
+//! are in this crate's `CLAUDE.md`.
 
 pub mod claim;
 pub mod config_hash;

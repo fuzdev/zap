@@ -8,9 +8,9 @@
 //! Writes are **per-resource incremental**
 //! (each advance rewrites `zap.lock` under its own `flock`), so a mid-run failure
 //! keeps the advances that already succeeded — Cargo's model. With ids, advances only
-//! those; bareword (no ids) advances every eligible entry (tracked `remote_file` +
-//! tracked `build` source). Exit non-zero if any target failed: `1` when any failure is
-//! operational, else `2`, the code each failure's error has elsewhere
+//! those; bareword (no ids) advances every eligible entry (a tracked `remote`
+//! file, `build` source, or `apt_repo` key). Exit non-zero if any target failed: `1`
+//! when any failure is operational, else `2`, the code each failure's error has elsewhere
 //! ([`UpdateReport::exit_code`]).
 
 use std::fmt::Write as _;

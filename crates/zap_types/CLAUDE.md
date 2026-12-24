@@ -10,77 +10,42 @@ Everything here is data or a pure transform: the Describe and Plan halves of
 Describe → Detect → Plan → Apply → Observe. The IO engine that consumes these types
 is `zap_core`.
 
-Deps: `serde`, `serde_json`, `blake3`, `thiserror`.
-
 ## Modules
 
-A map; each module's `//!` doc and its items' rustdoc are the detail.
+`src/lib.rs` lists the modules, and each one's `//!` doc is the detail. A kind's code
+is in `schema/` (the payload and its wire parse), `observe/<kind>.rs` (its queries and
+`interpret`), and, when command steps carry it out, `plan/steps/<kind>.rs`. One home
+each:
 
-- `schema` (`schema/`) — the config contract: `ZapConfig`, `Target`, and `Resource`
-  (flat identity plus a `ResourceKind` enum of typed per-kind payloads); the wire
-  parse and its precise errors.
-- `text` — `Text`, the type of a field that takes a reference: the inert string with
-  well-formed markers, resolved explicitly, no `Display`.
-- `var_ref` — the inert reference marker (`OPEN` name `CLOSE`, two noncharacters),
-  scanned once into segments.
-- `scalar` — format-constrained scalar newtypes (`AccountName`, `EnvVarName`, …),
-  validated at the config-eval boundary; `ContentHash` is a blake3 pin, exactly 64
-  lowercase hex, and `MinisignKey` a minisign public key's text form.
-- `plan` (`plan.rs`, `plan/step.rs`, `plan/steps/`) — the plan fact (`Plan`,
-  `Change`, typed `PlanStep`s), the machine and references it is for, the pure `diff`
-  that builds it, and the held (`HeldResource`, `HoldCause`) and residual verdicts.
-- `config_hash` — deterministic JSON plus blake3 (64 lowercase hex), one `HashDomain`
-  version axis per artifact:
-  - `Resource` (`RESOURCE_HASH_VERSION`): a resource's desired state, the lock
-    entry's `config_hash`;
-  - `Plan` (`PLAN_HASH_VERSION`): the changeset, `plan_hash`;
-  - `Deploy` (`DEPLOY_PLAN_HASH_VERSION`): the deploy plan and its preflight digest;
-  - `LastRun` (`LAST_RUN_VERSION`): the last-run report's per-resource hashes.
+- **A field that takes a reference** is a `text::Text`, which has no `Display`;
+  `var_ref` is the only scanner of the markers.
+- **Which reference is a secret**: `secrecy::SecretRule::classify`. **Which URL may be
+  fetched**: `fetch_url`. **What a resource manages that no other may**: `claim`.
+- **A privileged write, directory creation, snapshot, raw read, or archive extract**
+  goes through the constant scripts in `put` and `extract`, with every value an
+  argument or on stdin. The exceptions: `DirStep`'s `mkdir -p` ahead of the attributes
+  script, the `pg_hba.conf` rule's own script in `postgres`, the swap file's commands
+  (`plan/steps/swap.rs`), and the owner and mode of a `user`'s home directory
+  (`plan/steps/user.rs`).
+- **A resource's `cwd` and `env`** (a `script`'s, for its `check` and its `run` alike,
+  and a `build`'s) are composed only by `shell::run_context`, and free text in a shell
+  command is quoted by `shell::single_quote`.
+- **Package and service manager commands** are templates in `package_managers` and
+  `service_managers`, with no `sudo`: the planner adds it. A service probe that fails
+  to read is no answer, never "stopped".
+- **Hashes**: `config_hash` keeps one version per artifact, by `HashDomain` (the lock
+  entry's `config_hash`, `plan_hash`, the deploy plan, the last-run report). Bump one
+  only for a change the hashed bytes can't show; `HashDomain`'s rustdoc is the rule.
+  The last-run report's is also its format version, so a change to its shape bumps it.
+  The provenance digests (`PROVENANCE_VERSION`) are outside the domains.
+- **On-disk contracts** (`lock`, `last_run`, `deploy_preview`, `eval_inputs`) are
+  shapes and pure rules here, their IO in `zap_core`. `review_plan` in `last_run` is
+  the wetrun review rule.
 
-  Outside the domains, the provenance digests (`build_provenance`,
-  `extract_provenance`, `PROVENANCE_VERSION`, a fixed tag first) are what a target
-  records beside a build output and in an extracted tree.
-- `observe` (`observe/`, one module per kind, plus `batch.rs`) — the pure half of
-  batched detection: each kind's typed `queries` and the `interpret` verdict over
-  their answers; `batch` composes and parses a lane's framed script.
-- `detected` — the `Detection` verdict and the typed per-kind `CurrentState`.
-- `diff_view` — the `zap plan --diff` join of observed state and desired kind.
-- `last_run` — the last-run report's on-disk contract and `review_plan`, the
-  wetrun review rule.
-- `deploy_preview` — the deploy preview's on-disk contract and its review rule.
-- `deploy` — the pure deploy plan (`plan_deploy`), the release scripts it builds from
-  the values it holds (`DeployPlan::swap_script`), and the auto-rollback's
-  compare-and-swap (`rollback_swap_command`) under the app's deploy lock
-  (`deploy_lock_path`).
-- `lock` — the `zap.lock` schema (`ZapLock`, its `Toolchain` pin, `LockEntry`,
-  `LOCK_VERSION`).
-- `secrecy` — the one rule for which reference is a secret (`SecretRule::classify`).
-- `claim` — what each resource manages that no other may; the duplicate-claim gate's
-  input.
-- `fetch_url` — the one rule for a URL Zap or the target fetches.
-- `validate` — config validators the type system can't express, behind `zap_core`'s
-  structural gate.
-- `put`, `extract` — the constant scripts every privileged write, directory
-  creation, snapshot, raw read, and archive extract goes through; values arrive as arguments or on stdin. `FileAttrs`
-  carries a write's declared mode and owner, and `Unset` what it gives the rest
-  (`Keep` only for a `file` resource's own write).
-- `shell` — `single_quote` and `run_context`, the one way a command gets its `cwd`
-  and `env`.
-- `postgres` — SQL and `pg_hba` command primitives shared by the `database` detector
-  and step builder.
-- `package_managers`, `service_managers` — pure per-manager command templates (no
-  `sudo`; the planner adds it), and `service_managers`' readings of its probes
-  (`read_active` / `read_enabled`: a failed read is no answer).
-- `event` — execution outcomes (`ChangeOutcome`, `StepOutcome`, `RunSummary`) and
-  the `--json` `Event` stream.
-- `error_code` — the execution error taxonomy and `classify_error`.
-- `eval_inputs` — the L0 eval-cache key (`EvalInputs`) and its pure re-validation
-  policy.
-
-Output types carry their own masking seam: `Event`, `ChangeOutcome`, `StepOutcome`,
-`Detection`, `CurrentState`, and `ResidualResource` each have a `map_text(f)` over
-exactly their free text, destructured in full, so an added field doesn't compile
-until it is placed.
+What is printed carries its own masking seam: `Event`, `ChangeOutcome`, `StepOutcome`,
+`Detection`, `CurrentState`, `ResidualResource`, `DeployPlan`, `Target`, and a plan's
+`ReferenceValue` each have a `map_text(f)` over exactly their free text, destructured
+in full, so an added field doesn't compile until it is placed.
 
 ## The plan fact
 
@@ -104,10 +69,13 @@ types, validated where the JSON is parsed.
 - **Leniency only for genuine extensibility.** A `String` (or catch-all variant) is
   justified *only* for a value passed through verbatim to an external system with an
   open set we don't dispatch on.
-- **The TS mirror is part of the boundary.** `src/lib/schema.ts` mirrors this crate
-  1:1; a field the engine hard-rejects (`validate.rs`) carries the rejection in its
-  TSDoc, and a scalar newtype's format is noted wherever the TS side degrades to
-  `string`.
+- **The TS mirror is part of the boundary.** `src/lib/schema.ts` mirrors this crate's
+  config schema, except the managers with no backend (`pacman`, `brew`, `launchd`),
+  which parse here and are left out there; the kitchen-sink fixture
+  (`src/test/fixtures/kitchen_sink_config.ts`, parsed by `zap_core`'s
+  `config_conformance` test) holds the two together; a field the engine hard-rejects
+  (`validate.rs`) carries the rejection in its TSDoc, and a scalar newtype's format is
+  noted wherever the TS side degrades to `string`.
 - **Impossible states unrepresentable.** *Mutually exclusive → enum* (`FileDrift`,
   `SudoDrift`); *co-present → struct of `Option`s* (`UserDrift`). A field meaningful
   for only some variants lives **inside** them (`strip_components` in `ExtractMode`'s
@@ -126,8 +94,3 @@ Each `plan/steps/*.rs` builder carries inline command goldens (exact
 `PlanStep` strings, the injection surface); a new step or kind adds them.
 `tests/fidelity.rs` guards the wire round-trip and pins which paths take a
 reference.
-
-## Conventions
-
-See the [fuz-stack skill](https://docs.fuz.dev/skills/fuz-stack) for the shared Rust/workspace conventions. snake_case
-functions, PascalCase types; `# Errors` docs on fallible public functions.

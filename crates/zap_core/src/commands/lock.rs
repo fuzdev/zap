@@ -5,11 +5,10 @@
 //! `zap.lock` from scratch — the explicit re-baseline / post-edit reset. It is the one
 //! command that evaluates with a binary the lock doesn't already pin: it re-pins
 //! whatever the lock held, missing or stale, since a re-baseline records what is
-//! current. For both
-//! eligible kinds (tracked `remote_file` + tracked `build` source) resolution is
-//! fetch-and-hash, operator-side (the `build` source archive is fetched + minisign-
-//! verified locally), so it needs **no target connection**. No partial writes: all
-//! pins resolve before anything is written.
+//! current. For every eligible kind (a tracked `remote` file, `build` source, or
+//! `apt_repo` key) resolution is fetch-and-hash, operator-side (the `build` source
+//! archive is fetched + minisign-verified locally), so it needs **no target
+//! connection**. No partial writes: all pins resolve before anything is written.
 //!
 //! `zap lock --check` is the CI gate — **no network, no detection**. It first holds the
 //! `gro` to the lock's toolchain pin: a lock with no pin refuses

@@ -11,9 +11,6 @@
 //! (detection's `query` doesn't). This is the one home for that per-manager
 //! knowledge, shared by the pure planner and `zap_core`'s detector.
 //!
-//! Version probing (`dpkg-query -f='${Version}'`) is **not** here yet — it returns
-//! with the lock subsystem, whose `installed_version` entry is its real consumer.
-//!
 //! TODO: as the remaining targets (pacman/brew) appear, add backend arms to these
 //! matches (the typed `PackageManager` enum forces each builder to handle every
 //! variant).
