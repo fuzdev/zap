@@ -1074,7 +1074,7 @@ fn built_executable(messages: &str, name: &str) -> Option<PathBuf> {
 /// never turns on which build either side found.
 ///
 /// # Errors
-/// `ZAP_GRO` is unset, relative, or names nothing.
+/// `ZAP_GRO` is unset, relative, a symlink, or names no file.
 fn gro_from_env() -> Result<PathBuf, String> {
     let gro = std::env::var_os("ZAP_GRO").map(PathBuf::from).ok_or(
         "ZAP_GRO is unset: name the gro both binaries evaluate the fixtures with, \
@@ -1083,8 +1083,9 @@ fn gro_from_env() -> Result<PathBuf, String> {
     if !gro.is_absolute() {
         return Err(format!("ZAP_GRO {} is not an absolute path", gro.display()));
     }
-    if !gro.is_file() {
-        return Err(format!("ZAP_GRO {} is not a file", gro.display()));
+    // `fuz_eval` refuses a symlink
+    if gro.is_symlink() || !gro.is_file() {
+        return Err(format!("ZAP_GRO {} is not a regular file", gro.display()));
     }
     Ok(gro)
 }

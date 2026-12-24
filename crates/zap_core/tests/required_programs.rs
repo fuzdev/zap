@@ -61,7 +61,9 @@ fn the_busybox_shell_looks_commands_up_on_path() {
 
 #[test]
 fn the_gro_the_eval_tests_run_is_named() {
-    let named = std::env::var_os("ZAP_GRO").filter(|path| Path::new(path).is_absolute());
+    // `fuz_eval` refuses a symlink, so one that runs here would fail each eval test instead
+    let named = std::env::var_os("ZAP_GRO")
+        .filter(|path| Path::new(path).is_absolute() && !Path::new(path).is_symlink());
     let runs = named.as_ref().is_some_and(|gro| {
         Command::new(gro)
             .arg("--version")
@@ -74,7 +76,7 @@ fn the_gro_the_eval_tests_run_is_named() {
     let allowed = std::env::var_os("ZAP_TEST_ALLOW_NO_GRO").is_some_and(|value| value == "1");
     assert!(
         runs || allowed,
-        "ZAP_GRO doesn't name a gro by an absolute path, so the tests that evaluate \
-         a config checked nothing — set it (or ZAP_TEST_ALLOW_NO_GRO=1)"
+        "ZAP_GRO doesn't name a gro by an absolute path that isn't a symlink, so the tests \
+         that evaluate a config checked nothing, or failed on the link — set it (or ZAP_TEST_ALLOW_NO_GRO=1)"
     );
 }

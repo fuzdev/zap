@@ -270,7 +270,7 @@ the records in it decide what a wetrun may execute:
 | `cache/<config-slug>/deploy_preview/<host>.json` | the deploy preview for this config on this host: the `plan_hash` the last `zap deploy` dry run (or refused wetrun) showed, when, and which pass. Withdrawn by a deploy wetrun before its first step. |
 | `cache/<config-slug>/eval/` | the eval cache: the config's evaluated JSON beside a manifest of its path, the driver and gro it ran on, each file the evaluation read with its blake3, each path a resolution found empty, and the evaluated JSON's own blake3; an entry is served only for the config it was evaluated from, and only the JSON its manifest names. See `ZAP_EVAL_CACHE` in [cli.md](./cli.md#environment-variables-zap-reads); `--no-cache` bypasses it. |
 | `cache/gro_pins/` | gro's blake3, keyed by the file's inode, size and times, so an unchanged gro isn't hashed in full on every command ([The toolchain pin](#the-toolchain-pin)) |
-| `cache/files/<blake3>/<name>` | the content cache: bytes for `remote` files and `build` sources, by content address, checked against their blake3 on every read |
+| `cache/files/<blake3>/<name>` | the content cache: bytes for `remote` files, `build` sources, and `apt_repo` keys, by content address, checked against their blake3 on every read |
 | `ssh/` | SSH `ControlMaster` sockets for remote targets ([targets.md](./targets.md#how-zap-reaches-a-remote-host)) |
 
 `bin/` is always `~/.zap/bin`: `cargo xtask install` doesn't read `ZAP_HOME`.
